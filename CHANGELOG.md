@@ -7,6 +7,15 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.701] — 2026-11-29
+
+### Fixed
+- **A picture a bot sends now looks like a picture.** Three shapes used to fall through to a file chip: a saved
+  image the reply links to in the workspace, an `@image:` line on an assistant row (the parse was gated on the
+  row being the owner's), and a picture on a tool row, which had no renderer at all. All of them now draw the
+  same rounded thumbnail the owner's own attachment draws, and tapping it opens the same image viewer on both
+  platforms. A PDF or a doc from a bot stays a chip, as it should.
+
 ## [0.1.700] — 2026-11-28
 
 ### Fixed
