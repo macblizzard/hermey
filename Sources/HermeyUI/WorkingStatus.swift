@@ -20,10 +20,33 @@ public struct WorkingStatus: View {
 
     @State private var index: Int
 
-    /// The face on this line, in points: the old 16 pt, +15 %, because at 16 it read as too small
-    /// beside the phrase (asked for by the owner on 2026-11-26). One constant, so the number is
-    /// stated once and a guard can pin the ratio; the row's height still comes from the text.
-    public static let avatarSide: CGFloat = 16 * 1.15
+    /// One line of the phrase, in points.
+    ///
+    /// SwiftUI lays a line out at ~1.2 × its point size — the same ratio `TypeScale.chatLineSpacing`
+    /// subtracts back out — and the phrase is drawn at `TypeScale.font(Tokens.textMD)`, so this is
+    /// *that* font's line height at the user's current text step. It is the unit the face is sized
+    /// in; before this the face was a bare 16 pt × 1.15 that happened to look small beside a
+    /// kaomoji's ascenders and descenders (owner, 2026-11-29).
+    public static var lineHeight: CGFloat { TypeScale.pointSize(Tokens.textMD) * 1.2 }
+
+    /// How tall the face stands against that line: 1.2 × the line height.
+    ///
+    /// A kaomoji is visually about one line tall but reads as *more*, because its brackets and
+    /// arms sit above the cap and below the baseline. At 1.2 × the line the face's mass matches the
+    /// glyph mass beside it and the two read as one line rather than as a superscript. Stated as a
+    /// ratio, not a size, so the pair keeps its proportion when ⌘+ / ⌘- move the text.
+    public static let avatarToLineRatio: CGFloat = 1.2
+
+    /// The face on this line, in points — derived, never a literal.
+    public static var avatarSide: CGFloat { lineHeight * avatarToLineRatio }
+
+    /// The gap between the face and the phrase, in points.
+    ///
+    /// Named because both shells draw this row (the Mac's `StreamingAssistantBubble` and the
+    /// phone's `MobileStreamingBubble` both call `WorkingStatus`), so one number keeps them from
+    /// drifting apart. It is a gap, not a character: the phrase keeps its own leading and 8 pt of
+    /// space was wide enough to read as two objects (owner, 2026-11-29).
+    public static let avatarGap: CGFloat = 6
 
     private let ticker = Timer.publish(every: 3.2, on: .main, in: .common).autoconnect()
 
@@ -51,12 +74,19 @@ public struct WorkingStatus: View {
     }
 
     public var body: some View {
-        // First baseline, not centre: the face is taller than the 13 pt phrase beside it, so a
-        // centring stack lets the taller of the two decide where the row sits. On the baseline the
-        // words sit where every other line sits and the face hangs off them — which is also why the
-        // face's size below is one named constant rather than a number at the call site: +15 % of
-        // the old 16 pt is a decision about this line, and it is stated where it is read.
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // Centred on the *line*, not on its baseline and not on the top of the block.
+        //
+        // `.firstTextBaseline` was the earlier rule and it is the reason the face read as a
+        // superscript: a face is not text, so SwiftUI falls back to the view's **bottom edge** as
+        // its first baseline — which pinned the bottom of the avatar to the words' baseline and put
+        // its centre level with the top of the kaomoji, with its bottom floating above the descenders
+        // (owner's screenshot, 2026-11-29). Baseline alignment is no better: a kaomoji has tall
+        // ascenders *and* descenders, so hanging the face off the baseline looks as wrong as this.
+        //
+        // The phrase is one line by contract (`.lineLimit(1)` below), so the container's centre is
+        // the first line's centre — which is also why a wrapping phrase has to revisit this pair of
+        // decisions, not just one: `Tests/test_state_row_alignment.py` pins both.
+        HStack(alignment: .center, spacing: Self.avatarGap) {
             if let bot {
                 BotAvatarView(identity: bot,
                               color: color,
@@ -71,13 +101,13 @@ public struct WorkingStatus: View {
                 SpinningRing(color: Tokens.accent, size: 11, lineWidth: 1.5)
             }
 
-
             Text(WorkingStatus.phrases[index % WorkingStatus.phrases.count])
                 .font(TypeScale.font(Tokens.textMD))
                 .foregroundStyle(Tokens.textMuted)
+                // One line by contract: the phrases are short, and a single line is what lets the
+                // stack's centre be the *first* line's centre (see the comment above the `HStack`).
                 .lineLimit(1)
                 .contentTransition(.opacity)
-
         }
         .padding(.vertical, 2)
         .onReceive(ticker) { _ in

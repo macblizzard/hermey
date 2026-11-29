@@ -243,12 +243,13 @@ class TheWorkingMarkIsTheBotsOwnFace(unittest.TestCase):
 
     def test_the_row_is_still_the_bots_own_face(self) -> None:
         # The old spinner turned at whatever size it was asked for; the avatar holds still below its
-        # own floor, so this row never buys a timeline. The size is one constant — 16 pt +15 %, the
-        # owner's "increase the state avatar about 15%" (2026-11-26) — and the row is aligned on the
-        # text's baseline so a bigger face cannot move the words.
-        self.assertIn("public static let avatarSide: CGFloat = 16 * 1.15", self.WORKING)
+        # own floor, so this row never buys a timeline. The size is derived from the phrase's line
+        # height (1.2 × the line — `WorkingStatus.avatarSide`), not a bare point value, and the pair
+        # is centred on that line so a bigger face cannot hang off the words.
+        self.assertIn("public static var avatarSide: CGFloat { lineHeight * avatarToLineRatio }",
+                      self.WORKING)
         self.assertIn("size: Self.avatarSide,", self.WORKING)
-        self.assertIn("HStack(alignment: .firstTextBaseline, spacing: 8)", self.WORKING)
+        self.assertIn("HStack(alignment: .center, spacing: Self.avatarGap)", self.WORKING)
         self.assertIn("WorkingStatus(bot: bot, activity: activity, color: color)", self.MAC_SCROLL)
 
     def test_one_row_not_two(self) -> None:
