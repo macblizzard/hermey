@@ -7,6 +7,15 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.702] — 2026-11-29
+
+### Fixed
+- **The bot's state row lines up.** The little face beside "thinking it through…" was baseline-aligned in a row
+  whose text has no baseline, so its bottom pinned to the words' baseline and its centre sat level with the top
+  of the line — a superscript, on both the phone and the Mac. The pair is now a centred line: the face is sized
+  from the text's own line height (1.2×, so it follows ⌘+/⌘−), the gap is one named 6 pt, and a phrase that
+  would wrap is held to one line so the centre stays the first line's centre.
+
 ## [0.1.701] — 2026-11-29
 
 ### Fixed
