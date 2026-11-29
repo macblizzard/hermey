@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.701",
-          "buildVersion": "701",
-          "date": "2026-11-29T11:30:38Z",
-          "localizedDescription": "### Fixed\n- **A picture a bot sends now looks like a picture.** Three shapes used to fall through to a file chip: a saved\n  image the reply links to in the workspace, an `@image:` line on an assistant row (the parse was gated on the\n  row being the owner's), and a picture on a tool row, which had no renderer at all. All of them now draw the\n  same rounded thumbnail the owner's own attachment draws, and tapping it opens the same image viewer on both\n  platforms. A PDF or a doc from a bot stays a chip, as it should.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.701/Hermey-0.1.701-b701.ipa",
-          "size": 6489374,
+          "version": "0.1.702",
+          "buildVersion": "702",
+          "date": "2026-11-29T12:39:16Z",
+          "localizedDescription": "### Fixed\n- **The bot's state row lines up.** The little face beside \"thinking it through\u2026\" was baseline-aligned in a row\n  whose text has no baseline, so its bottom pinned to the words' baseline and its centre sat level with the top\n  of the line \u2014 a superscript, on both the phone and the Mac. The pair is now a centred line: the face is sized\n  from the text's own line height (1.2\u00d7, so it follows \u2318+/\u2318\u2212), the gap is one named 6 pt, and a phrase that\n  would wrap is held to one line so the centre stays the first line's centre.",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.702/Hermey-0.1.702-b702.ipa",
+          "size": 6489288,
           "minOSVersion": "17.0",
-          "sha256": "60de4de78d78de18ad71922433b41265330499fa8dd2daa2a4e5ff4f593c2a6b"
+          "sha256": "96edd01454192683536f8833b0a105f7d31d1c3bc0942abc4019d6bfcd301079"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.701 (701)",
-      "identifier": "hermes-0.1.701-701",
-      "caption": "### Fixed\n- **A picture a bot sends now looks like a picture.** Three shapes used to fall through to a file chip: a saved\n  image the reply links to in the workspace, an `@image:` line on an assistant row (the parse was gated on the\n  row being the owner's), and a picture on a tool row, which had no renderer at all. All of them now draw the\n  same rounded thumbnail the owner's own attachment draws, and tapping it opens the same image viewer on both\n  platforms. A PDF or a doc from a bot stays a chip, as it should.",
-      "date": "2026-11-29T11:30:38Z",
+      "title": "Hermes 0.1.702 (702)",
+      "identifier": "hermes-0.1.702-702",
+      "caption": "### Fixed\n- **The bot's state row lines up.** The little face beside \"thinking it through\u2026\" was baseline-aligned in a row\n  whose text has no baseline, so its bottom pinned to the words' baseline and its centre sat level with the top\n  of the line \u2014 a superscript, on both the phone and the Mac. The pair is now a centred line: the face is sized\n  from the text's own line height (1.2\u00d7, so it follows \u2318+/\u2318\u2212), the gap is one named 6 pt, and a phrase that\n  would wrap is held to one line so the centre stays the first line's centre.",
+      "date": "2026-11-29T12:39:16Z",
       "tintColor": "#9A9AA0"
     }
   ],
