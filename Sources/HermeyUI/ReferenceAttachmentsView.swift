@@ -16,6 +16,11 @@ import AppKit
 /// `GET /v1/attachments?profile=&path=` route: one renderer, used by both shells, because the
 /// reference is identical whichever device wrote it.
 ///
+/// **Whose message it is does not come into it.** A picture a *bot* sends is a reference too — an
+/// `@image:` line, or a link to the bot's own workspace — and it draws here, in the same box and
+/// with the same press, as one the owner attached. That is the whole point of one renderer: the
+/// alternative was a second drawing path, and it drew a bot's screenshot as a file chip.
+///
 /// What it draws:
 ///
 ///   * a picture as a rounded inline thumbnail, capped in height, with a corner glyph that says it
@@ -47,8 +52,15 @@ public struct ReferenceAttachmentsView: View {
     public let onOpenFile: (MessageAttachment, URL) -> Void
     /// The widest a picture may be drawn. Height is capped at `thumbnailHeight`; a portrait photo
     /// stays a thumbnail rather than running the whole bubble off the screen.
+    ///
+    /// Both default to the one box in `AttachmentThumbnailMetrics` — the size the owner's own
+    /// attachment is drawn at — so a picture a *bot* sent is the same object on screen as one the
+    /// person sent, not a lookalike with its own numbers.
     public let thumbnailWidth: CGFloat
     public let thumbnailHeight: CGFloat
+    /// The corner radius, from the same one table: a thumbnail with a different radius is the kind
+    /// of drift this view exists to end.
+    public let thumbnailCornerRadius: CGFloat
 
     @State private var pictures: [String: Data] = [:]
     @State private var failures: [String: String] = [:]
@@ -59,8 +71,9 @@ public struct ReferenceAttachmentsView: View {
                 load: @escaping (MessageAttachment) async throws -> Data,
                 onOpenImage: @escaping (MessageAttachment, Data) -> Void,
                 onOpenFile: @escaping (MessageAttachment, URL) -> Void,
-                thumbnailWidth: CGFloat = 240,
-                thumbnailHeight: CGFloat = 180) {
+                thumbnailWidth: CGFloat = AttachmentThumbnailMetrics.side,
+                thumbnailHeight: CGFloat = AttachmentThumbnailMetrics.side,
+                thumbnailCornerRadius: CGFloat = AttachmentThumbnailMetrics.cornerRadius) {
         self.attachments = attachments
         self.profile = profile
         self.cachedBytes = cachedBytes
@@ -69,6 +82,7 @@ public struct ReferenceAttachmentsView: View {
         self.onOpenFile = onOpenFile
         self.thumbnailWidth = thumbnailWidth
         self.thumbnailHeight = thumbnailHeight
+        self.thumbnailCornerRadius = thumbnailCornerRadius
     }
 
     public var body: some View {
@@ -87,7 +101,7 @@ public struct ReferenceAttachmentsView: View {
             }
         } else if attachment.isImage, let data = bytes(for: attachment), let picture = Image(imageBytes: data) {
             Button { onOpenImage(attachment, data) } label: {
-                thumbnail(picture)
+                thumbnail(picture, name: attachment.name)
             }
             .buttonStyle(.plain)
             .help("Open \(attachment.name)")
@@ -125,30 +139,13 @@ public struct ReferenceAttachmentsView: View {
 
     // MARK: Drawing
 
-    /// A rounded thumbnail with the corner glyph that promises it opens.
-    ///
-    /// A fixed box, not the picture's own aspect: forty photos of forty shapes in one column would
-    /// otherwise be forty heights, and the transcript is a list. `scaledToFill` keeps the picture's
-    /// proportions inside it.
-    private func thumbnail(_ picture: Image) -> some View {
-        picture
-            .resizable()
-            .scaledToFill()
-            .frame(width: thumbnailWidth, height: thumbnailHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Tokens.borderStrong, lineWidth: 1)
-            )
-            .overlay(alignment: .bottomTrailing) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Tokens.textSecondary)
-                    .padding(4)
-                    .background(Tokens.canvas.opacity(0.75), in: Circle())
-                    .padding(5)
-            }
-            .accessibilityElement(children: .ignore)
+    /// The picture, in the one thumbnail shape every row on this platform uses.
+    private func thumbnail(_ picture: Image, name: String) -> some View {
+        AttachmentPictureThumbnail(image: picture,
+                                   name: name,
+                                   width: thumbnailWidth,
+                                   height: thumbnailHeight,
+                                   cornerRadius: thumbnailCornerRadius)
     }
 
     // MARK: Resolution
@@ -189,7 +186,7 @@ public struct ReferenceAttachmentsView: View {
                     failures[attachment.id] = nil
                 }
                 guard let url = AttachmentFileCache.store(
-                    data, for: .reference(profile: profile, path: attachment.path)
+                    data, for: attachment.location(profile: profile)
                 ) else {
                     failures[attachment.id] = AttachmentFetchError.cacheUnavailable.localizedDescription
                     return

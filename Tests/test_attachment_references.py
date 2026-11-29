@@ -34,6 +34,7 @@ SENT = KIT / "SentAttachment.swift"
 STORE = KIT / "AttachmentImageStore.swift"
 
 UI = ROOT / "Sources" / "HermeyUI" / "ReferenceAttachmentsView.swift"
+THUMBNAIL = ROOT / "Sources" / "HermeyUI" / "AttachmentPictureThumbnail.swift"
 ROW = ROOT / "Sources" / "HermeyUI" / "AttachmentFileRow.swift"
 
 MAC_ROW = ROOT / "Apps" / "HermesMac" / "Conversation" / "TranscriptRowView.swift"
@@ -222,7 +223,10 @@ class TheCacheIsKeyedByTheReference(unittest.TestCase):
         # `MessageAttachment.cacheKey(profile:)`.
         source = code(read(ATTACHMENTS))
         self.assertIn("public func cacheKey(profile: String) -> String", source)
-        self.assertIn("AttachmentLocation.reference(profile: profile, path: path).cacheKey", source)
+        # One rule, one place: the key is whatever route the attachment's bytes come from, which is
+        # the workspace link when the reference was one and the reference route otherwise.
+        self.assertIn("location(profile: profile).cacheKey", source)
+        self.assertIn("hostLocation ?? .reference(profile: profile, path: path)", source)
         reader = source[source.index("public enum AttachmentReferenceReader"):]
         self.assertIn("let key = attachment.cacheKey(profile: profile)", reader)
         files = code(read(FILES))
@@ -284,10 +288,19 @@ class BothShellsDrawTheOneView(unittest.TestCase):
 
     def test_the_renderer_draws_a_thumbnail_for_a_picture(self) -> None:
         source = code(read(UI))
-        self.assertIn("scaledToFill()", source)
-        self.assertIn("clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))", source)
-        self.assertIn("frame(width: thumbnailWidth, height: thumbnailHeight)", source)
+        # The drawing itself is the one shared thumbnail — the same box, radius and glyph the
+        # owner's own attachment is drawn in — so the renderer hands the picture to it rather than
+        # spelling its own `frame`/`clipShape` a second time.
+        self.assertIn("AttachmentPictureThumbnail(image: picture", source)
+        self.assertIn("width: thumbnailWidth", source)
+        self.assertIn("height: thumbnailHeight", source)
+        self.assertIn("cornerRadius: thumbnailCornerRadius", source)
         self.assertIn("onOpenImage(attachment, data)", source)
+        thumbnail = code(read(THUMBNAIL))
+        self.assertIn("public struct AttachmentPictureThumbnail: View", thumbnail)
+        self.assertIn("scaledToFill()", thumbnail)
+        self.assertIn("cornerRadius: cornerRadius", thumbnail)
+        self.assertIn("frame(width: width, height: height)", thumbnail)
 
     def test_the_renderer_draws_a_chip_for_a_file(self) -> None:
         source = code(read(UI))
@@ -323,7 +336,7 @@ class FailureIsVisible(unittest.TestCase):
     def test_the_chip_is_drawn_before_anything_else_can_be(self) -> None:
         row = self.source[self.source.index("private func row(for attachment"):]
         unavailable = row.index("ReferenceUnavailableChip(")
-        thumbnail = row.index("thumbnail(picture)")
+        thumbnail = row.index("thumbnail(picture, name: attachment.name)")
         self.assertLess(unavailable, thumbnail, "a failure is checked first")
 
     def test_no_raw_path_reaches_the_bubble(self) -> None:
