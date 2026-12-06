@@ -218,7 +218,7 @@ final class CardKindsTests: XCTestCase {
     // MARK: - The kinds
 
     func testTheKindsAreTheOnesTheSpecNames() {
-        XCTAssertEqual(Card.Kind.allCases, [.approval, .task, .draftEmail, .infographic])
+        XCTAssertEqual(Card.Kind.allCases, [.approval, .task, .draftEmail, .infographic, .blocks])
         XCTAssertEqual(Card.Kind(wire: "draft-email"), .draftEmail)
         XCTAssertEqual(Card.Kind(wire: "task"), .task)
         XCTAssertEqual(Card.Kind(wire: "infographic"), .infographic)
