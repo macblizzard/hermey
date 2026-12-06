@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.704",
-          "buildVersion": "704",
-          "date": "2026-12-06T12:35:54Z",
-          "localizedDescription": "### Added\n\n- **A bot can answer in blocks.** A card of kind `blocks` is a document of 36 block types \u2014 KPI rows,\n  eight chart kinds, tables, timelines, image strips, flow diagrams, steps, layers, checklists,\n  calculators, simulators, forms, tabs, sections, flip cards and callouts \u2014 and every surface draws\n  it the same way, on the Mac and on the iPhone. A type this build does not know is drawn as a\n  readable line instead of leaving a hole in the answer. The spec the model writes against is\n  `docs/BLOCKS.md`. Cards of every other kind render exactly as before.\n\n### Fixed\n\n- **The working row states the work, not a mood.** It cycled eight kaomoji phrases on a timer; the\n  words now come from `BotStateWord`, the same table the roster badge, the pet's balloon and the Live\n  Activity read, so the row cannot say \"Working\" while the face says reading.\n- **A send lands on your own message.** The growth follower only moved a transcript already within\n  its 28 pt slack of the end, so your message could be drawn under the floating composer with nothing\n  to bring it up. A growth whose newest row is yours now re-arms the follow and jumps.\n- **No flicker while a reply streams.** Following every height change with a four-pass jump made the\n  transcript jump and settle once per chunk. `TranscriptTailFollow` allows one follow in flight and\n  swallows a chunk that arrives during it, and a re-read mid-turn no longer holds the position.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.704/Hermey-0.1.704-b704.ipa",
-          "size": 6734040,
+          "version": "0.1.705",
+          "buildVersion": "705",
+          "date": "2026-12-06T13:03:40Z",
+          "localizedDescription": "### Fixed\n\n- **The in-progress row's face sits on the line, and is bigger.** The row was `firstTextBaseline`\n  aligned, and a face is not text: SwiftUI falls back to the view's bottom edge, which pinned the\n  avatar's bottom to the words' baseline and lifted its centre level with the top of the glyphs \u2014 a\n  superscript rather than a pair. The row is centred now, with the phrase held to one line, and the\n  face is derived from the phrase font's line height at 1.44\u00d7 (the 1.2 the row needed, plus the\n  20% asked for), so it follows the text step instead of a literal point size.",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.705/Hermey-0.1.705-b705.ipa",
+          "size": 6732435,
           "minOSVersion": "17.0",
-          "sha256": "fab120ffcef9200fae674697ab65ba5c39ad5e03f9b63ace6f6c773c1cc4d484"
+          "sha256": "fcad86fb32bf802496c5497e49e8e9c05b231feb5bad458a9574a4e32bdbedbd"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.704 (704)",
-      "identifier": "hermes-0.1.704-704",
-      "caption": "### Added\n\n- **A bot can answer in blocks.** A card of kind `blocks` is a document of 36 block types \u2014 KPI rows,\n  eight chart kinds, tables, timelines, image strips, flow diagrams, steps, layers, checklists,\n  calculators, simulators, forms, tabs, sections, flip cards and callouts \u2014 and every surface draws\n  it the same way, on the Mac and on the iPhone. A type this build does not know is drawn as a\n  readable line instead of leaving a hole in the answer. The spec the model writes against is\n  `docs/BLOCKS.md`. Cards of every other kind render exactly as before.\n\n### Fixed\n\n- **The working row states the work, not a mood.** It cycled eight kaomoji phrases on a timer; the\n  words now come from `BotStateWord`, the same table the roster badge, the pet's balloon and the Live\n  Activity read, so the row cannot say \"Working\" while the face says reading.\n- **A send lands on your own message.** The growth follower only moved a transcript already within\n  its 28 pt slack of the end, so your message could be drawn under the floating composer with nothing\n  to bring it up. A growth whose newest row is yours now re-arms the follow and jumps.\n- **No flicker while a reply streams.** Following every height change with a four-pass jump made the\n  transcript jump and settle once per chunk. `TranscriptTailFollow` allows one follow in flight and\n  swallows a chunk that arrives during it, and a re-read mid-turn no longer holds the position.",
-      "date": "2026-12-06T12:35:54Z",
+      "title": "Hermes 0.1.705 (705)",
+      "identifier": "hermes-0.1.705-705",
+      "caption": "### Fixed\n\n- **The in-progress row's face sits on the line, and is bigger.** The row was `firstTextBaseline`\n  aligned, and a face is not text: SwiftUI falls back to the view's bottom edge, which pinned the\n  avatar's bottom to the words' baseline and lifted its centre level with the top of the glyphs \u2014 a\n  superscript rather than a pair. The row is centred now, with the phrase held to one line, and the\n  face is derived from the phrase font's line height at 1.44\u00d7 (the 1.2 the row needed, plus the\n  20% asked for), so it follows the text step instead of a literal point size.",
+      "date": "2026-12-06T13:03:40Z",
       "tintColor": "#9A9AA0"
     }
   ],
