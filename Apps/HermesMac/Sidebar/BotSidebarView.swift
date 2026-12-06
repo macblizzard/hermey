@@ -790,6 +790,48 @@ struct BotSidebarView: View {
         }
         .padding(.top, 8)
     }
+    /// The list's verbs as a real `NSMenu`, popped where the pointer is.
+    ///
+    /// `NSMenuItem` holds its target weakly, so the small action objects are kept in `actions` for
+    /// the lifetime of the call: `popUp` runs its own event loop and does not return until the menu
+    /// closes, which is exactly as long as they have to live.
+    private func presentAddMenu() {
+        var actions: [AddMenuItem] = []
+        let menu = NSMenu()
+
+        func add(_ title: String, _ symbol: String, enabled: Bool = true, _ run: @escaping () -> Void) {
+            let item = NSMenuItem(title: title, action: #selector(AddMenuItem.fire), keyEquivalent: "")
+            let target = AddMenuItem(run)
+            item.target = target
+            item.isEnabled = enabled
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            actions.append(target)
+            menu.addItem(item)
+        }
+
+        add("Add bot…", "plus.circle") { store.isAddBotPresented = true }
+        add("Start group chat…", "person.3") { store.isStartGroupChatPresented = true }
+        add("Manage bots…", "slider.horizontal.3") { store.isManageBotsPresented = true }
+        menu.addItem(.separator())
+        // Groups are the owner's, stored on the host: made here and from the phone alike.
+        add("New category…", "folder.badge.plus") { BotMenuRouter.shared.requestNewCategory() }
+        menu.addItem(.separator())
+        // Same control as the phone's list filter: a switch, not a second list.
+        let hidden = NSMenuItem(title: "Show hidden bots", action: #selector(AddMenuItem.fire), keyEquivalent: "")
+        let hiddenTarget = AddMenuItem { showsHiddenBots.toggle() }
+        hidden.target = hiddenTarget
+        hidden.state = showsHiddenBots ? .on : .off
+        actions.append(hiddenTarget)
+        menu.addItem(hidden)
+        menu.addItem(.separator())
+        // One act for the whole list: opening nine chats to clear nine dots is not reading.
+        add("Mark all as read", "checkmark.circle", enabled: store.model.hasAnyUnread) {
+            store.model.markAllRead()
+        }
+
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
 }
 
 // MARK: - Previews
@@ -845,47 +887,6 @@ private struct BotSidebarFloorPreview: View {
 #Preview("Bot panel · 200 pt floor") {
     BotSidebarFloorPreview()
 
-    /// The list's verbs as a real `NSMenu`, popped where the pointer is.
-    ///
-    /// `NSMenuItem` holds its target weakly, so the small action objects are kept in `actions` for
-    /// the lifetime of the call: `popUp` runs its own event loop and does not return until the menu
-    /// closes, which is exactly as long as they have to live.
-    private func presentAddMenu() {
-        var actions: [AddMenuItem] = []
-        let menu = NSMenu()
-
-        func add(_ title: String, _ symbol: String, enabled: Bool = true, _ run: @escaping () -> Void) {
-            let item = NSMenuItem(title: title, action: #selector(AddMenuItem.fire), keyEquivalent: "")
-            let target = AddMenuItem(run)
-            item.target = target
-            item.isEnabled = enabled
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            actions.append(target)
-            menu.addItem(item)
-        }
-
-        add("Add bot…", "plus.circle") { store.isAddBotPresented = true }
-        add("Start group chat…", "person.3") { store.isStartGroupChatPresented = true }
-        add("Manage bots…", "slider.horizontal.3") { store.isManageBotsPresented = true }
-        menu.addItem(.separator())
-        // Groups are the owner's, stored on the host: made here and from the phone alike.
-        add("New category…", "folder.badge.plus") { BotMenuRouter.shared.requestNewCategory() }
-        menu.addItem(.separator())
-        // Same control as the phone's list filter: a switch, not a second list.
-        let hidden = NSMenuItem(title: "Show hidden bots", action: #selector(AddMenuItem.fire), keyEquivalent: "")
-        let hiddenTarget = AddMenuItem { showsHiddenBots.toggle() }
-        hidden.target = hiddenTarget
-        hidden.state = showsHiddenBots ? .on : .off
-        actions.append(hiddenTarget)
-        menu.addItem(hidden)
-        menu.addItem(.separator())
-        // One act for the whole list: opening nine chats to clear nine dots is not reading.
-        add("Mark all as read", "checkmark.circle", enabled: store.model.hasAnyUnread) {
-            store.model.markAllRead()
-        }
-
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-    }
 
 }
 #endif
