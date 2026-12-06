@@ -286,7 +286,7 @@ class ThemeAndViewTests(unittest.TestCase):
         for hex_value in ("0xFAF9F5", "0xF0EEE6", "0x141413", "0xCC6543", "0xB3392B", "0xE3DACC"):
             self.assertIn(hex_value, THEME, hex_value)
         self.assertIn("public struct CardTheme", THEME)
-        self.assertIn("public static let hermey = CardTheme()", THEME)
+        self.assertIn("public static let house = CardTheme()", THEME)
         self.assertIn("radiusCard: CGFloat = 16", THEME)
         self.assertIn("radiusControl: CGFloat = 10", THEME)
 

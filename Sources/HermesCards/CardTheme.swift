@@ -77,7 +77,7 @@ public struct CardTheme {
     }
 
     /// The default palette above, named for call sites that want to say so explicitly.
-    public static let dunebot = CardTheme()
+    public static let house = CardTheme()
 }
 
 private extension Color {

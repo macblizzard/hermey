@@ -39,7 +39,7 @@ public struct BlocksCard: View {
     ///   - theme: the app's palette, as every other card receives it.
     ///   - onSend: sends a message as the owner's next turn. `nil` on a read-only surface, where the
     ///     interactive blocks draw their content as text instead of as controls.
-    public init(card: Card, theme: CardTheme = .dunebot, onSend: ((String) -> Void)? = nil) {
+    public init(card: Card, theme: CardTheme = .house, onSend: ((String) -> Void)? = nil) {
         self.card = card
         self.theme = theme
         self.onSend = onSend

@@ -19,7 +19,7 @@ struct InfographicCard: View {
     /// platforms share for "this card is narrower than a desk".
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(card: Card, theme: CardTheme = .dunebot) {
+    init(card: Card, theme: CardTheme = .house) {
         self.card = card
         self.theme = theme
     }

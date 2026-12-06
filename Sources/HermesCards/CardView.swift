@@ -45,7 +45,7 @@ public struct CardView: View {
     ///     block (`DraftEditor.composedSend(lead:)`), so it rides the same path every other card's
     ///     buttons already use. Discard never calls it.
     public init(model: CardModel,
-                theme: CardTheme = .dunebot,
+                theme: CardTheme = .house,
                 onAction: ((Card.Action) -> Void)? = nil) {
         self.model = model
         self.theme = theme

@@ -48,13 +48,13 @@ final class CardsSettingsTests: XCTestCase {
 /// the shape and the injection path are what matter.
 final class CardThemeTests: XCTestCase {
     func testTheDefaultThemeUsesTheHouseRadii() {
-        XCTAssertEqual(CardTheme.hermey.radiusCard, 16)
-        XCTAssertEqual(CardTheme.hermey.radiusControl, 10)
-        XCTAssertEqual(CardTheme().radiusCard, CardTheme.hermey.radiusCard)
+        XCTAssertEqual(CardTheme.house.radiusCard, 16)
+        XCTAssertEqual(CardTheme.house.radiusControl, 10)
+        XCTAssertEqual(CardTheme().radiusCard, CardTheme.house.radiusCard)
     }
 
     func testAnInjectedThemeIsKeptAsGiven() {
-        var theme = CardTheme.hermey
+        var theme = CardTheme.house
         theme.radiusCard = 4
         theme.radiusControl = 2
         XCTAssertEqual(theme.radiusCard, 4)

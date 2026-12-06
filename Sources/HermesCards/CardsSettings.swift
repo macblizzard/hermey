@@ -6,7 +6,7 @@ import Foundation
 /// behaviour — `::card{…}` lines render as plain text — and, like the A2UI switch, it is a
 /// user-defaults write rather than a rebuild:
 ///
-///     defaults write dev.dunebot.app cards.enabled -bool NO
+///     defaults write dev.hermey.app cards.enabled -bool NO
 ///
 /// The caller is the one that honours "off": `CardMarker` still finds the markers (the parser is
 /// not a policy holder), and the transcript renders the untouched prose when this is false.
