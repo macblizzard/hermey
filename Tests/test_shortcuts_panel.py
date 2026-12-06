@@ -181,9 +181,17 @@ class OnePane(unittest.TestCase):
         self.assertIn("rejection.message", pane)
 
     def test_the_settings_window_carries_the_pane(self) -> None:
+        # The window's panes are one vertical list (`Pane.allCases`), each drawn with its own
+        # `icon` and `title`; the Shortcuts row is the `.shortcuts` case, and the pane it opens is
+        # dispatched from `detail`. A pane with no case, or a row whose icon and title disagree
+        # with the case, is what this guards.
         settings = read(SETTINGS)
         self.assertIn("ShortcutsSettingsTab(center: store.shortcuts)", settings)
-        self.assertIn('Label("Shortcuts", systemImage: "keyboard")', settings)
+        self.assertIn("case .shortcuts: return \"Shortcuts\"", settings)
+        self.assertIn("case .shortcuts: return \"keyboard\"", settings)
+        # Drawn by the list, not typed twice: the row reads its glyph and label off the case.
+        self.assertIn("Image(systemName: item.icon)", settings)
+        self.assertIn("Text(item.title)", settings)
 
     def test_the_recorder_cancels_on_escape_and_clears_on_backspace(self) -> None:
         recorder = read(RECORDER)

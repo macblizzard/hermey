@@ -60,9 +60,13 @@ class MarkAllRead(unittest.TestCase):
         # the page takes — the parameter stayed so the page's signature did not churn for a row that
         # is not drawn.
         self.assertIn("onMarkAllRead: { closeDrawer(); model.markAllRead() }", IOS_CHAT)
-        # A disabled state, so the item never promises a no-op.
-        for text in (MAC_SIDEBAR, IOS_LIST):
-            self.assertIn("disabled(!", text)
+        # A disabled state, so the item never promises a no-op. The phone's menu row carries
+        # `.disabled(!model.hasAnyUnread)`; the Mac sidebar's item is an `NSMenuItem` whose
+        # `isEnabled` is set from the same flag as it is built.
+        self.assertIn(".disabled(!model.hasAnyUnread)", IOS_LIST)
+        self.assertIn('add("Mark all as read", "checkmark.circle", enabled: store.model.hasAnyUnread)',
+                      MAC_SIDEBAR,
+                      "the Mac sidebar's item no longer disables itself when nothing is unread")
         # The Mac's panel row is a `row(...)` with the flag, so the disabled state is a parameter.
         self.assertIn("isDisabled: !model.hasAnyUnread", MAC_PANEL)
 
