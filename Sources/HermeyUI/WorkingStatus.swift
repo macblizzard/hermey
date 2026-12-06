@@ -18,10 +18,29 @@ public struct WorkingStatus: View {
     /// The bot's stored face, so the row and the roster cannot disagree about which body it wears.
     public var color: String?
 
-    /// The face on this line, in points: the old 16 pt, +15 %, because at 16 it read as too small
-    /// beside the phrase (asked for by the owner on 2026-11-26). One constant, so the number is
-    /// stated once and a guard can pin the ratio; the row's height still comes from the text.
-    public static let avatarSide: CGFloat = 16 * 1.15
+    /// One line of the phrase, in points.
+    ///
+    /// SwiftUI lays a line out at ~1.2 × its point size, and the phrase is drawn at
+    /// `TypeScale.font(Tokens.textMD)` — so this is *that* font's line height at the user's current
+    /// text step. The face is sized in this unit, so ⌘+ / ⌘- keeps the pair proportional.
+    public static var lineHeight: CGFloat { TypeScale.pointSize(Tokens.textMD) * 1.2 }
+
+    /// How tall the face stands against that line: 1.44 × the line height.
+    ///
+    /// A kaomoji is about one line tall but reads as *more* — its brackets and arms sit above the cap
+    /// and below the baseline — so a face matched to the line looked small beside it. 1.2 was the
+    /// first answer; the owner asked for 20 % more on 2026-12-06, which is this number (1.2 × 1.2).
+    /// Stated as a ratio, never a point size, so the pair keeps its proportion across text steps.
+    public static let avatarToLineRatio: CGFloat = 1.44
+
+    /// The face on this line, in points — derived, never a literal.
+    public static var avatarSide: CGFloat { lineHeight * avatarToLineRatio }
+
+    /// The gap between the face and the phrase, in points.
+    ///
+    /// Named because both shells draw this row (the Mac's streaming bubble and the phone's), so one
+    /// number keeps them from drifting apart. 8 pt at 13 pt read as two objects rather than as a pair.
+    public static let avatarGap: CGFloat = 6
 
     /// One sentence, earned from what the bot is doing — never a rotation of moods.
     ///
@@ -52,7 +71,14 @@ public struct WorkingStatus: View {
         // words sit where every other line sits and the face hangs off them — which is also why the
         // face's size below is one named constant rather than a number at the call site: +15 % of
         // the old 16 pt is a decision about this line, and it is stated where it is read.
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // Centred on the *line*, not on its baseline.
+        //
+        // `.firstTextBaseline` was the earlier rule and it is why the face read as a superscript: a
+        // face is not text, so SwiftUI falls back to the view's **bottom edge** as its first
+        // baseline — pinning the avatar's bottom to the words' baseline and lifting its centre level
+        // with the top of the glyphs (owner's screenshot, 2026-12-06). The phrase is one line by
+        // contract (`.lineLimit(1)` below), so the container's centre is that line's centre.
+        HStack(alignment: .center, spacing: Self.avatarGap) {
             if let bot {
                 BotAvatarView(identity: bot,
                               color: color,
