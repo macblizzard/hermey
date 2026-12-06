@@ -527,8 +527,7 @@ struct BotSidebarView: View {
         Task { await store.model.searchTranscripts("") }
     }
 
-    /// The plus, in the filled square Midnight gives it: the one button in the row that is a verb
-    /// rather than a view control.
+    /// The plus: the one button in the row that is a verb rather than a view control.
     ///
     /// **A `Button` drawing an `NSMenu`, not a `Menu`.** It was a borderless `Menu` and the owner
     /// reported both halves failing: no hover feedback, and clicks landing only in parts of the
@@ -553,9 +552,14 @@ struct BotSidebarView: View {
                 // as selected — selected states in this app wear `controlActive` or the accent.
                 .foregroundStyle(isAddMenuHovered ? Tokens.textPrimary : Tokens.textSecondary)
                 .frame(width: BarIconScale.of(24), height: BarIconScale.of(24))
+                // At rest the square is an outline and nothing else: the fill is what hover
+                // *adds*, so a filled square sitting on a near-black chrome reads as a hover
+                // that never ends (owner, 0.1.708 — the flag was already false; the rest fill
+                // was the fault). The hairline keeps it visible as the row's one verb without
+                // wearing the hover look, and the bell beside it stays flat for the same reason.
                 .background(
                     RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
-                        .fill(isAddMenuHovered ? Tokens.controlHover : Tokens.control)
+                        .fill(isAddMenuHovered ? Tokens.controlHover : Color.clear)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
