@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import HermesKit
 import SwiftUI
 
 /// Whether the transcript is at its newest message, and the way to put it there.
@@ -53,9 +54,11 @@ struct ScrollViewportProbe: NSViewRepresentable {
         /// height. A pane opening on either edge hands this view a narrower column without a single new
         /// message arriving.
         private var lastDocumentHeight: CGFloat?
-        /// One follow in flight at a time. A resize hands the scroll view a frame change per frame of
-        /// its animation; without this, each one queued its own four-pass jump and they all landed.
-        private var followInFlight = false
+        /// One follow in flight at a time, and a chunk that arrives during one is swallowed rather
+        /// than queued (`TranscriptTailFollow`). This is what stops a streaming reply asking for a
+        /// scroll per token: the transcript used to jump and settle once per chunk, which the owner
+        /// saw as flicker while a reply was being written.
+        private var tailFollow = TranscriptTailFollow()
 
         /// The probe never draws and never takes a click: it is a measuring device, not a view.
         override var isFlipped: Bool { true }
@@ -172,9 +175,15 @@ struct ScrollViewportProbe: NSViewRepresentable {
         /// request while the first is running is the same correction twice — which is what made a
         /// following transcript overshoot and settle, over and over, instead of moving once.
         private func followGrowth() {
-            guard !followInFlight else { return }
-            followInFlight = true
-            scrollToBottom(attempts: 4) { [weak self] in self?.followInFlight = false }
+            let height = enclosingScrollView?.documentView?.frame.height ?? 0
+            guard tailFollow.grew(to: height) else { return }
+            scrollToBottom(attempts: 1) { [weak self] in
+                guard let self else { return }
+                let landed = self.enclosingScrollView?.documentView?.frame.height ?? height
+                if self.tailFollow.followed(at: landed) {
+                    self.scrollToBottom(attempts: 1) { [weak self] in self?.tailFollow.followed(at: landed) }
+                }
+            }
         }
 
         // MARK: Scrolling
