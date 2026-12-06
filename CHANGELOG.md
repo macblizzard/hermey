@@ -7,7 +7,7 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
-## [0.1.707] — 2026-12-06
+## [0.1.713] — 2026-12-06
 
 ### Fixed
 
