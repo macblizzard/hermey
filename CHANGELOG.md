@@ -7,6 +7,22 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.703] — 2026-12-06
+
+### Changed
+
+- **Settings is one vertical list of panes.** The window was a tab bar with twelve tabs across the
+  top: at its default width the bar pushed the last of them behind a chevron, and finding a pane meant
+  reading a row of labels. The panes are now a vertical list down the left — Conversation,
+  Permissions, This Mac, Product — with the chosen pane filling the window.
+
+### Removed
+
+- **Settings no longer explains itself in sentences.** Every caption that only restated the control
+  beside it is gone: Chat, Approvals, Appearance, Caching, Notifications, Shortcuts, Vault and the bot
+  panes. Lines that report something — in-flight work, errors, version facts, the shortcut a page
+  holds now — stay, because those say something the label does not.
+
 ## [0.1.700] — 2026-11-28
 
 ### Fixed
