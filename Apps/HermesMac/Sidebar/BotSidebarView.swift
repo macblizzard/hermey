@@ -528,47 +528,29 @@ struct BotSidebarView: View {
     }
 
     /// The plus, in the filled square Midnight gives it: the one button in the row that is a verb
-    /// rather than a view control. The verbs are ours — add, group chat, manage, hidden, read.
+    /// rather than a view control.
     ///
-    /// Hand-built rather than a `HermeyIconButton`, because the square is the owner's — but it
-    /// hovers harder than the bell beside it, on purpose. On a dark chrome `control` → `controlHover`
-    /// is a 3% step: correct as "the control pair", invisible as feedback. So the square brightens
-    /// its fill, its glyph (a dimmed rest → full ink) and its hairline together, which is what a
-    /// glance catches. See the label's own comment for why that still reads as hover, not selected.
+    /// **A `Button` drawing an `NSMenu`, not a `Menu`.** It was a borderless `Menu` and the owner
+    /// reported both halves failing: no hover feedback, and clicks landing only in parts of the
+    /// square. A borderless menu is an `NSPopUpButton`, and its cell owns both behaviours — it
+    /// highlights with its own idea of a disabled-looking title, and it hit-tests the *title rect*
+    /// rather than the square this control draws. A SwiftUI `onHover` around that cell never
+    /// arrived, and `NSTrackingArea` behind it did not either: the import-drawn square had a target
+    /// smaller than itself, with corners that took nothing.
+    ///
+    /// A plain `Button` is a SwiftUI control: its hit box is whatever `contentShape` says (the whole
+    /// square, corners included) and `onHover` is the pointer crossing that same box. The menu is
+    /// built as an `NSMenu` and popped at the pointer — which is where the owner's click just was —
+    /// so what opens is still the native menu, with the same items, icons, toggle and disabled row.
     private var addMenu: some View {
-        Menu {
-            Button { store.isAddBotPresented = true } label: { Label("Add bot…", systemImage: "plus.circle") }
-            Button { store.isStartGroupChatPresented = true } label: {
-                Label("Start group chat…", systemImage: "person.3")
-            }
-            Button { store.isManageBotsPresented = true } label: {
-                Label("Manage bots…", systemImage: "slider.horizontal.3")
-            }
-            Divider()
-            // Groups are the owner's, stored on the host: they are made here rather than only from
-            // the phone, and the list's own category headings carry rename and delete.
-            Button { BotMenuRouter.shared.requestNewCategory() } label: {
-                Label("New category…", systemImage: "folder.badge.plus")
-            }
-            Divider()
-            // Same control as the phone's list filter: a switch, not a second list.
-            Toggle("Show hidden bots", isOn: $showsHiddenBots)
-            Divider()
-            // One act for the whole list: opening nine chats to clear nine dots is not reading.
-            Button { store.model.markAllRead() } label: {
-                Label("Mark all as read", systemImage: "checkmark.circle")
-            }
-            .disabled(!store.model.hasAnyUnread)
+        Button {
+            presentAddMenu()
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: BarIconScale.of(11), weight: .semibold))
-                // Three steps at once, because on a dark chrome a fill step alone is not a hover:
-                // the glyph goes from a slightly dimmed rest to full ink, the square from
-                // `control` to `controlHover`, and the hairline from `border` to `borderStrong`.
-                // It still reads as *hover* and not as *selected*: selected and pressed states in
-                // this app wear `controlActive` (a fill mixed toward the text) or the accent, and
-                // this stays on the neutral ramp. A selected square is also still like that when
-                // the pointer has gone; this one drops all three the moment it leaves.
+                // The glyph brightens with the fill and the hairline: on a dark chrome a fill step
+                // alone is not a hover. It stays on the neutral ramp, so it reads as hover and not
+                // as selected — selected states in this app wear `controlActive` or the accent.
                 .foregroundStyle(isAddMenuHovered ? Tokens.textPrimary : Tokens.textSecondary)
                 .frame(width: BarIconScale.of(24), height: BarIconScale.of(24))
                 .background(
@@ -579,41 +561,21 @@ struct BotSidebarView: View {
                     RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
                         .strokeBorder(isAddMenuHovered ? Tokens.borderStrong : Tokens.border, lineWidth: 1)
                 )
-                // A rectangle over a square: the glyph's whole box is the target, corners
-                // included. A circular shape on a 30 pt square leaves its four corners dead, and
-                // the corner is exactly where a hand lands when it is aiming at the glyph.
+                // The drawn square *is* the target, corners included: a hand aiming at the glyph
+                // lands on a corner often enough that a circle here loses real clicks.
                 .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        // The click box is the drawn box: the whole 30 pt square, edge and corner, not the glyph's
-        // own strokes. Declared here as well as on the label so the control's box is stated rather
-        // than inferred from an AppKit cell's idea of where its glyph is.
-        .contentShape(Rectangle())
-        // The hover is **AppKit's own pointer tracking**, not SwiftUI's. `onHoverCompat` on this
-        // `Menu` was the first attempt and did not light it (reported 2026-11-25, after 0.1.661):
-        // a borderless menu is an `NSPopUpButton`, its cell runs its own highlight, and the
-        // crossings SwiftUI would have translated on the host around that cell never arrived.
-        // `HoverReporter` installs the `NSTrackingArea` itself — as a background sized to this
-        // control's box, and refusing every click — and reports both directions, `true` on enter
-        // and `false` on exit, so a pointer leaving fast cannot leave it bright.
-        .background(HoverReporter { isAddMenuHovered = $0 })
+        .buttonStyle(.plain)
+        .onHover { isAddMenuHovered = $0 }
         // A menu opens in its own window with its own event loop, and the pointer leaves this
-        // button the moment it does: the `false` that would put the fill back can be suspended
-        // while that window is up, which would leave the ＋ stuck bright behind its own menu.
-        // Tracking beginning or ending both mean the pointer is not on this button, so both put it
-        // back to rest — an open menu can neither hold it bright nor leave it dim.
+        // button the moment it does; both edges mean the pointer is not on the button, so both put
+        // it back to rest rather than leaving the ＋ bright behind its own menu.
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             isAddMenuHovered = false
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
             isAddMenuHovered = false
         }
-        // The first focusable control in a new window wears the system focus ring, and a ring on
-        // the list's "+" at launch reads as "this is selected" when nothing is. The + is a verb,
-        // not a tab stop that benefits from the ring; Tab still reaches everything after it.
-        .hermeyFocusQuiet()
         .help("Add a bot, start a group chat, manage the list")
         .accessibilityLabel("Bot list menu")
     }
@@ -882,5 +844,61 @@ private struct BotSidebarFloorPreview: View {
 #if DEBUG
 #Preview("Bot panel · 200 pt floor") {
     BotSidebarFloorPreview()
+
+    /// The list's verbs as a real `NSMenu`, popped where the pointer is.
+    ///
+    /// `NSMenuItem` holds its target weakly, so the small action objects are kept in `actions` for
+    /// the lifetime of the call: `popUp` runs its own event loop and does not return until the menu
+    /// closes, which is exactly as long as they have to live.
+    private func presentAddMenu() {
+        var actions: [AddMenuItem] = []
+        let menu = NSMenu()
+
+        func add(_ title: String, _ symbol: String, enabled: Bool = true, _ run: @escaping () -> Void) {
+            let item = NSMenuItem(title: title, action: #selector(AddMenuItem.fire), keyEquivalent: "")
+            let target = AddMenuItem(run)
+            item.target = target
+            item.isEnabled = enabled
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            actions.append(target)
+            menu.addItem(item)
+        }
+
+        add("Add bot…", "plus.circle") { store.isAddBotPresented = true }
+        add("Start group chat…", "person.3") { store.isStartGroupChatPresented = true }
+        add("Manage bots…", "slider.horizontal.3") { store.isManageBotsPresented = true }
+        menu.addItem(.separator())
+        // Groups are the owner's, stored on the host: made here and from the phone alike.
+        add("New category…", "folder.badge.plus") { BotMenuRouter.shared.requestNewCategory() }
+        menu.addItem(.separator())
+        // Same control as the phone's list filter: a switch, not a second list.
+        let hidden = NSMenuItem(title: "Show hidden bots", action: #selector(AddMenuItem.fire), keyEquivalent: "")
+        let hiddenTarget = AddMenuItem { showsHiddenBots.toggle() }
+        hidden.target = hiddenTarget
+        hidden.state = showsHiddenBots ? .on : .off
+        actions.append(hiddenTarget)
+        menu.addItem(hidden)
+        menu.addItem(.separator())
+        // One act for the whole list: opening nine chats to clear nine dots is not reading.
+        add("Mark all as read", "checkmark.circle", enabled: store.model.hasAnyUnread) {
+            store.model.markAllRead()
+        }
+
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
 }
 #endif
+
+/// One row of the list's menu, as a target `NSMenuItem` can call.
+///
+/// A menu item holds its target weakly, and SwiftUI has no object to hand it, so each item carries
+/// this small box. It lives for the length of the `popUp` call, which does not return until the
+/// menu closes — the whole time an action can arrive.
+private final class AddMenuItem: NSObject {
+    private let run: () -> Void
+
+    init(_ run: @escaping () -> Void) { self.run = run }
+
+    @objc func fire() { run() }
+}
