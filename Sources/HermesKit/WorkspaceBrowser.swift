@@ -112,7 +112,15 @@ public struct WorkspaceClient: Sendable {
         let resolved = try await endpoint()
         var components = URLComponents(url: resolved.baseURL.appendingPathComponent("v1/workspace/\(profile)/file"),
                                        resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "path", value: file.path)]
+        // `source` is not optional on the host: a path is resolved inside the profile's own
+        // `workspace/` or `attachments/` folder, and the route refuses to guess which. Omitting it
+        // is why a received picture or PDF listed as previewable, opened, and drew nothing: the
+        // fetch asked for the path with no folder and came back refused, while a text file the bot
+        // wrote in `workspace/` was answered. Send the source the row already carries.
+        components?.queryItems = [
+            URLQueryItem(name: "source", value: file.source),
+            URLQueryItem(name: "path", value: file.path),
+        ]
         guard let url = components?.url else { throw WorkspaceError.notHTTP }
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
