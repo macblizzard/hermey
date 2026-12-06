@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.706",
-          "buildVersion": "706",
-          "date": "2026-12-06T13:33:08Z",
-          "localizedDescription": "### Changed\n\n- **A picture a bot sends is drawn as a thumbnail, not as a file chip.** A bot that answers with an\n  image now shows the image \u2014 sized to the transcript, tappable \u2014 instead of a row named after a\n  file. Tapping opens it in the viewer at full size; everything else a bot attaches keeps its chip,\n  because a name and a size is all a `.zip` has to offer.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.706/Hermey-0.1.706-b706.ipa",
+          "version": "0.1.710",
+          "buildVersion": "710",
+          "date": "2026-12-06T14:13:51Z",
+          "localizedDescription": "Build 0.1.710 (710).",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.710/Hermey-0.1.710-b710.ipa",
           "size": 6742495,
           "minOSVersion": "17.0",
-          "sha256": "689aa7c6c75b3b703dad8a90ff36ad8b580e56ed11db2663c59789c6193af673"
+          "sha256": "60bf77fa6eee80701bbaae00dccaa0ffd2f3a5dac501f5022f926ea2f11e057c"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.706 (706)",
-      "identifier": "hermes-0.1.706-706",
-      "caption": "### Changed\n\n- **A picture a bot sends is drawn as a thumbnail, not as a file chip.** A bot that answers with an\n  image now shows the image \u2014 sized to the transcript, tappable \u2014 instead of a row named after a\n  file. Tapping opens it in the viewer at full size; everything else a bot attaches keeps its chip,\n  because a name and a size is all a `.zip` has to offer.",
-      "date": "2026-12-06T13:33:08Z",
+      "title": "Hermes 0.1.710 (710)",
+      "identifier": "hermes-0.1.710-710",
+      "caption": "Build 0.1.710 (710).",
+      "date": "2026-12-06T14:13:51Z",
       "tintColor": "#9A9AA0"
     }
   ],
