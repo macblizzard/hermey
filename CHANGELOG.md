@@ -7,6 +7,29 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.704] — 2026-12-06
+
+### Added
+
+- **A bot can answer in blocks.** A card of kind `blocks` is a document of 36 block types — KPI rows,
+  eight chart kinds, tables, timelines, image strips, flow diagrams, steps, layers, checklists,
+  calculators, simulators, forms, tabs, sections, flip cards and callouts — and every surface draws
+  it the same way, on the Mac and on the iPhone. A type this build does not know is drawn as a
+  readable line instead of leaving a hole in the answer. The spec the model writes against is
+  `docs/BLOCKS.md`. Cards of every other kind render exactly as before.
+
+### Fixed
+
+- **The working row states the work, not a mood.** It cycled eight kaomoji phrases on a timer; the
+  words now come from `BotStateWord`, the same table the roster badge, the pet's balloon and the Live
+  Activity read, so the row cannot say "Working" while the face says reading.
+- **A send lands on your own message.** The growth follower only moved a transcript already within
+  its 28 pt slack of the end, so your message could be drawn under the floating composer with nothing
+  to bring it up. A growth whose newest row is yours now re-arms the follow and jumps.
+- **No flicker while a reply streams.** Following every height change with a four-pass jump made the
+  transcript jump and settle once per chunk. `TranscriptTailFollow` allows one follow in flight and
+  swallows a chunk that arrives during it, and a re-read mid-turn no longer holds the position.
+
 ## [0.1.703] — 2026-12-06
 
 ### Changed
