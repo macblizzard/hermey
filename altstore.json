@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.702",
-          "buildVersion": "702",
-          "date": "2026-11-29T12:39:16Z",
-          "localizedDescription": "### Fixed\n- **The bot's state row lines up.** The little face beside \"thinking it through\u2026\" was baseline-aligned in a row\n  whose text has no baseline, so its bottom pinned to the words' baseline and its centre sat level with the top\n  of the line \u2014 a superscript, on both the phone and the Mac. The pair is now a centred line: the face is sized\n  from the text's own line height (1.2\u00d7, so it follows \u2318+/\u2318\u2212), the gap is one named 6 pt, and a phrase that\n  would wrap is held to one line so the centre stays the first line's centre.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.702/Hermey-0.1.702-b702.ipa",
-          "size": 6489288,
+          "version": "0.1.703",
+          "buildVersion": "703",
+          "date": "2026-12-06T12:13:04Z",
+          "localizedDescription": "Build 0.1.703 (703).",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.703/Hermey-0.1.703-b703.ipa",
+          "size": 6392483,
           "minOSVersion": "17.0",
-          "sha256": "96edd01454192683536f8833b0a105f7d31d1c3bc0942abc4019d6bfcd301079"
+          "sha256": "93f4bdc91b19bceb93c499fc9d90af86d167ac9109f85120877192556bb0727b"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.702 (702)",
-      "identifier": "hermes-0.1.702-702",
-      "caption": "### Fixed\n- **The bot's state row lines up.** The little face beside \"thinking it through\u2026\" was baseline-aligned in a row\n  whose text has no baseline, so its bottom pinned to the words' baseline and its centre sat level with the top\n  of the line \u2014 a superscript, on both the phone and the Mac. The pair is now a centred line: the face is sized\n  from the text's own line height (1.2\u00d7, so it follows \u2318+/\u2318\u2212), the gap is one named 6 pt, and a phrase that\n  would wrap is held to one line so the centre stays the first line's centre.",
-      "date": "2026-11-29T12:39:16Z",
+      "title": "Hermes 0.1.703 (703)",
+      "identifier": "hermes-0.1.703-703",
+      "caption": "Build 0.1.703 (703).",
+      "date": "2026-12-06T12:13:04Z",
       "tintColor": "#9A9AA0"
     }
   ],
