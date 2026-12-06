@@ -7,6 +7,17 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.705] — 2026-12-06
+
+### Fixed
+
+- **The in-progress row's face sits on the line, and is bigger.** The row was `firstTextBaseline`
+  aligned, and a face is not text: SwiftUI falls back to the view's bottom edge, which pinned the
+  avatar's bottom to the words' baseline and lifted its centre level with the top of the glyphs — a
+  superscript rather than a pair. The row is centred now, with the phrase held to one line, and the
+  face is derived from the phrase font's line height at 1.44× (the 1.2 the row needed, plus the
+  20% asked for), so it follows the text step instead of a literal point size.
+
 ## [0.1.704] — 2026-12-06
 
 ### Added
