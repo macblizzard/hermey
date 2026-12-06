@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import HermesKit
 import SwiftUI
 
 /// Whether the transcript is at its newest message, and the way to put it there.
