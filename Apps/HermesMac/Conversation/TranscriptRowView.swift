@@ -98,7 +98,15 @@ struct TranscriptRowView: View {
     /// The host's `@image:` / `@file:` references for this row, resolved once per row off the main
     /// actor — a body pass happens 25 times a second while a turn streams, and a parse has no
     /// business in one.
+    ///
+    /// **Any role may carry them.** A picture is not a user-only shape: the engine writes the same
+    /// `@image:` line into a reply, and a bot that saved a screenshot links it from its words. The
+    /// parse does not ask whose row it is, and neither does the renderer.
     @State private var resolvedAttachments: [MessageAttachment] = []
+    /// A bot's reply as drawing needs it: the words with its references and file links taken out,
+    /// and the pictures it named. `nil` for a row that named none — and for the owner's rows, whose
+    /// prose is their own words and whose pictures are the `@image:` lines above.
+    @State private var replyScan: MessageAttachmentScan?
     /// What the host stores for each bot's face, injected once at the app's root. Read here only for
     /// a bot-to-bot message's sender, whose bubble is drawn in that bot's colour.
     @Environment(\.botAvatars) private var avatarLibrary
@@ -155,6 +163,16 @@ struct TranscriptRowView: View {
                     .accessibilityLabel("Remove \(ReactionEmoji.name(emoji)) reaction")
                     .hermeyFocusQuiet()
             }
+        }
+        // The viewer belongs to the *row*, not to the owner's bubble: a picture a bot sent opens
+        // the same viewer its own pictures do (asked for 2026-11-29), and a sheet owned by one role
+        // could never be presented from another.
+        .sheet(item: $viewingImage) { gallery in
+            ImageViewer(items: gallery.items,
+                        startIndex: gallery.startIndex,
+                        canExport: false) { viewingImage = nil }
+                .frame(minWidth: 640, minHeight: 460)
+                .hermesSheetChrome()
         }
     }
 
@@ -385,15 +403,6 @@ struct TranscriptRowView: View {
             }
             .onHover { isHovered = $0 }
             .animation(.easeOut(duration: 0.12), value: isHovered)
-            // The pictures, at their own size, with Save and Copy — the same viewer a generated
-            // artifact opens, and one that pages through every picture of the message.
-            .sheet(item: $viewingImage) { gallery in
-                ImageViewer(items: gallery.items,
-                            startIndex: gallery.startIndex,
-                            canExport: false) { viewingImage = nil }
-                    .frame(minWidth: 640, minHeight: 460)
-                .hermesSheetChrome()
-            }
         }
     }
 
@@ -415,28 +424,18 @@ struct TranscriptRowView: View {
     /// A thumbnail is a promise that the picture is here: clicking it opens `ImageViewer` rather than
     /// doing nothing, and the corner glyph says so before the cursor tries. Clicking one of several
     /// opens the viewer on that one, with the others a keystroke away.
+    ///
+    /// The drawing itself is `AttachmentPictureThumbnail` — the same box, radius and glyph a picture
+    /// that arrived as a *reference* (from the other device, or from a bot) is drawn in.
     private func imageThumbnail(_ attachment: SentAttachment, image: NSImage) -> some View {
         Button {
             openImage(attachment)
         } label: {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 96, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Tokens.borderStrong, lineWidth: 1)
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Tokens.textSecondary)
-                        .padding(3)
-                        .background(Tokens.canvas.opacity(0.75), in: Circle())
-                        .padding(4)
-                        .opacity(isHovered ? 1 : 0.55)
-                }
+            AttachmentPictureThumbnail(image: Image(nsImage: image),
+                                       name: attachment.name,
+                                       glyphOpacity: isHovered
+                                           ? 1
+                                           : AttachmentThumbnailMetrics.glyphOpacityAtRest)
         }
         .buttonStyle(.plain)
         .help("Open \(attachment.name)")
@@ -445,18 +444,35 @@ struct TranscriptRowView: View {
         .hermeyFocusQuiet()
     }
 
-    /// The host's references, parsed off the main actor and once per row.
+    /// The files this row names, parsed off the main actor and once per row.
     ///
-    /// `entry.attachments` is what *this* device sent and still holds; the references are what any
-    /// device can see, and they are the only reason a photo attached on the phone appears here.
+    /// `entry.attachments` is what *this* device sent and still holds; everything here is what the
+    /// host holds and the row only names — the owner's `@image:`/`@file:` lines, and, for a bot,
+    /// those *and* the pictures its own links point at. The role decides which shapes a row can
+    /// carry, never whether it is allowed to carry one: an image is an image before it is a reply.
     private func resolveReferencedAttachments() async {
-        guard entry.role == .user, entry.attachments.isEmpty else { return }
+        guard entry.attachments.isEmpty else { return }
         let entry = self.entry
-        let resolved = await Task.detached(priority: .userInitiated) {
-            MessageRefs.attachments(in: entry.text).attachments
+        let role = entry.role
+        // A tool row's pictures are in the result it shows, not in its one-line label.
+        let text = role == .tool ? entry.text + "\n" + (entry.tool?.detail ?? "") : entry.text
+        let parsed = await Task.detached(priority: .userInitiated) { () -> MessageAttachmentScan? in
+            switch role {
+            case .user:
+                // The owner's own shape, unchanged: `@image:` / `@file:` lines and nothing else.
+                let references = MessageRefs.attachments(in: entry.text).attachments
+                return references.isEmpty ? nil : MessageAttachmentScan(body: entry.text,
+                                                                        attachments: references)
+            case .assistant, .tool:
+                let scan = MessageRefs.replyAttachments(in: text)
+                return scan.attachments.isEmpty ? nil : scan
+            case .system, .reasoning:
+                return nil
+            }
         }.value
-        guard !resolved.isEmpty else { return }
-        resolvedAttachments = resolved
+        guard let parsed else { return }
+        replyScan = parsed
+        resolvedAttachments = parsed.attachments
     }
 
     /// One attachment's bytes: the caches, then the host, through the route that resolves a
@@ -518,12 +534,18 @@ struct TranscriptRowView: View {
             .frame(maxWidth: 320)
     }
 
+    /// The files a bot's reply linked that are not pictures, each drawn as a row.
+    ///
+    /// A picture is not one of these: it is a *thumbnail*, drawn by `ReferenceAttachmentsView` in
+    /// the same shape the owner's own pictures take. This function is the doc half — the type's
+    /// symbol, the file's name, its size, a press that opens it — and a doc is all it ever gets.
     @ViewBuilder
     private func replyFileRows(_ links: [WorkspaceFileLink]) -> some View {
-        if !links.isEmpty {
+        let files = links.filter { !$0.location.kind.isImage }
+        if !files.isEmpty {
             let coordinator = attachments
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+                ForEach(Array(files.enumerated()), id: \.offset) { _, link in
                     let location = link.location
                     AttachmentFileRow(name: link.name,
                                       kind: location.kind,
@@ -633,7 +655,15 @@ struct TranscriptRowView: View {
         // A bot-made file arrives as a link to the workspace route. It is taken out of the prose
         // and drawn as a row, exactly like a file the person attached; with no link the reply is
         // `entry.text` untouched.
-        let files = WorkspaceLinkScan.scan(entry.text)
+        //
+        // A picture the bot *sends* arrives the same way — as that link, or as an `@image:` line —
+        // and `replyScan` is where the references were taken out of the words (once, off the body).
+        // Either way the pictures end up in `resolvedAttachments` and are drawn by the one renderer
+        // the owner's own pictures use, so a bot's image is a thumbnail here exactly as it is on a
+        // row the person wrote.
+        let files = replyScan.map { scan in
+            WorkspaceLinkScan(prose: scan.body, links: WorkspaceLinkScan.scan(entry.text).links)
+        } ?? WorkspaceLinkScan.scan(entry.text)
         return VStack(alignment: .leading, spacing: 6) {
             // An A2UI surface arrives as one `::a2ui{…}` line: the compiled, validated wire JSON
             // the plugin produced. The prose around it is the reply; the surfaces are drawn in its
@@ -692,6 +722,24 @@ struct TranscriptRowView: View {
                                     .accessibilityLabel("Hermes said: \(files.prose)")
                             },
                             expanded: { expandedBody })
+            }
+
+            // What the reply *sent* — pictures as thumbnails that open the viewer, anything else as
+            // a chip — drawn by the same view, with the same box and the same press, as a picture
+            // the person attached. A bot's image is not a file.
+            if !resolvedAttachments.isEmpty {
+                ReferenceAttachmentsView(
+                    attachments: resolvedAttachments,
+                    profile: bot,
+                    // Same key the reader (and the upload path) store under: profile + reference,
+                    // never the bare name — two profiles may hold the same file name.
+                    cachedBytes: { reference in
+                        AttachmentByteCache.data(for: reference.cacheKey(profile: bot))
+                    },
+                    load: loadReference,
+                    onOpenImage: showPicture,
+                    onOpenFile: showFile)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             replyFileRows(files.links)
@@ -928,14 +976,33 @@ struct TranscriptRowView: View {
         // The headline comes from the call's arguments when the host kept them whole: its
         // `context` is a ~80-character preview, often cut mid-object. The status comes from the
         // result — a command that exited 2 is not "done".
-        ToolCard(name: toolProjection.name,
-                 summary: ToolPayload.headline(raw: entry.tool?.args)
-                    ?? ToolPayload.headline(raw: toolProjection.summary)
-                    ?? toolProjection.summary,
-                 status: ToolCard.status(ok: !ToolPayload.rememberedFailure(toolProjection.output)),
-                 output: toolProjection.output,
-                 startsExpanded: false,
-                 messageID: entry.id)
+        let projection = toolProjection
+        return VStack(alignment: .leading, spacing: 6) {
+            ToolCard(name: projection.name,
+                     summary: ToolPayload.headline(raw: entry.tool?.args)
+                        ?? ToolPayload.headline(raw: projection.summary)
+                        ?? projection.summary,
+                     status: ToolCard.status(ok: !ToolPayload.rememberedFailure(projection.output)),
+                     output: projection.output,
+                     startsExpanded: false,
+                     messageID: entry.id)
+
+            // A tool that saved a picture — a screenshot, a chart — names it in its result. The
+            // card keeps the result verbatim, and the picture is drawn under it in the one
+            // thumbnail shape: a tool row is a bot's row too, and an image is an image on either.
+            if !resolvedAttachments.isEmpty {
+                ReferenceAttachmentsView(
+                    attachments: resolvedAttachments,
+                    profile: bot,
+                    cachedBytes: { reference in
+                        AttachmentByteCache.data(for: reference.cacheKey(profile: bot))
+                    },
+                    load: loadReference,
+                    onOpenImage: showPicture,
+                    onOpenFile: showFile)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     /// A history tool row from the host's projection carries its own `name`, `context` and `args`

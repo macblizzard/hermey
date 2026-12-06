@@ -31,7 +31,13 @@ struct MobileTranscriptRow: View {
     /// The host's `@image:` / `@file:` references for this row, resolved once per row off the main
     /// actor. A body pass happens every 40 ms while a turn streams, and a parse (like the disk read
     /// it replaced) has no business in one.
+    ///
+    /// **Any role may carry them.** An image is not a user-only shape: a bot's reply names a
+    /// picture the same way a stored prompt does, and the parse does not ask whose row it is.
     @State private var resolvedAttachments: [MessageAttachment] = []
+    /// A bot's reply as drawing needs it: the words with its references and file links taken out,
+    /// and the pictures it named. `nil` for a row that named none.
+    @State private var replyScan: MessageAttachmentScan?
     /// The pictures the viewer is showing, if any.
     @State private var viewingImage: ViewedGallery?
     /// This row's markdown, parsed once per text rather than once per body pass.
@@ -518,9 +524,7 @@ struct MobileTranscriptRow: View {
                         },
                         load: loadReference,
                         onOpenImage: showPicture,
-                        onOpenFile: showFile,
-                        thumbnailWidth: 210,
-                        thumbnailHeight: 158)
+                        onOpenFile: showFile)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 // An attachment-only send has no sentence left once the references are stripped:
@@ -539,15 +543,33 @@ struct MobileTranscriptRow: View {
     /// device has. `MessageRefs.attachments` is the one parser both shells use.
     private var bubbleAttachments: [SentAttachment] { entry.attachments }
 
-    /// The reference parse, off the main actor and once per row.
+    /// The files this row names, parsed off the main actor and once per row.
+    ///
+    /// The role decides which shapes a row can carry, never whether it may carry one: a bot's reply
+    /// names pictures the same way a stored prompt does.
     private func resolveReferencedAttachments() async {
-        guard entry.attachments.isEmpty, entry.role == .user else { return }
+        guard entry.attachments.isEmpty else { return }
         let entry = self.entry
-        let resolved = await Task.detached(priority: .userInitiated) {
-            MessageRefs.attachments(in: entry.text).attachments
+        let role = entry.role
+        // A tool row's pictures are in the result it shows, not in its one-line label.
+        let text = role == .tool ? entry.text + "\n" + (entry.tool?.detail ?? "") : entry.text
+        let parsed = await Task.detached(priority: .userInitiated) { () -> MessageAttachmentScan? in
+            switch role {
+            case .user:
+                // The owner's own shape, unchanged: `@image:` / `@file:` lines and nothing else.
+                let references = MessageRefs.attachments(in: entry.text).attachments
+                return references.isEmpty ? nil : MessageAttachmentScan(body: entry.text,
+                                                                        attachments: references)
+            case .assistant, .tool:
+                let scan = MessageRefs.replyAttachments(in: text)
+                return scan.attachments.isEmpty ? nil : scan
+            case .system, .reasoning:
+                return nil
+            }
         }.value
-        guard !resolved.isEmpty else { return }
-        resolvedAttachments = resolved
+        guard let parsed else { return }
+        replyScan = parsed
+        resolvedAttachments = parsed.attachments
     }
 
     /// The profile a reference belongs to: this row's bot, or the one on screen when the row has
@@ -676,12 +698,17 @@ struct MobileTranscriptRow: View {
             .frame(maxWidth: 300)
     }
 
+    /// The files a bot's reply linked that are not pictures, each drawn as a row.
+    ///
+    /// A picture is not one of these: it is a *thumbnail*, drawn by `ReferenceAttachmentsView` in
+    /// the shape the owner's own pictures take. This is the doc half, and only the doc half.
     @ViewBuilder
     private func replyFileRows(_ links: [WorkspaceFileLink]) -> some View {
-        if !links.isEmpty {
+        let files = links.filter { !$0.location.kind.isImage }
+        if !files.isEmpty {
             let coordinator = attachments
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+                ForEach(Array(files.enumerated()), id: \.offset) { _, link in
                     let location = link.location
                     AttachmentFileRow(name: link.name,
                                       kind: location.kind,
@@ -795,7 +822,14 @@ struct MobileTranscriptRow: View {
         // A bot-made file arrives as a link to the workspace route: it is taken out of the prose
         // and drawn as a row, exactly like a file the person attached; with no link the reply is
         // `entry.text` untouched.
-        let files = WorkspaceLinkScan.scan(entry.text)
+        //
+        // A picture the bot *sends* arrives the same way — that link, or an `@image:` line — and
+        // `replyScan` is where the references left the words. Either way the pictures land in
+        // `resolvedAttachments` and draw through the one renderer, in the one thumbnail shape the
+        // owner's own pictures use.
+        let files = replyScan.map { scan in
+            WorkspaceLinkScan(prose: scan.body, links: WorkspaceLinkScan.scan(entry.text).links)
+        } ?? WorkspaceLinkScan.scan(entry.text)
         return VStack(alignment: .leading, spacing: 2) {
             // An A2UI surface arrives as one `::a2ui{…}` line: the compiled, validated wire JSON
             // the plugin produced. The prose around it is the reply; the surfaces are drawn in its
@@ -869,6 +903,21 @@ struct MobileTranscriptRow: View {
                 .padding(.vertical, 4)
                 .contentShape(Rectangle())
                 .onLongPressGesture(minimumDuration: 0.35) { raiseActions() }
+            }
+
+            // What the reply sent: pictures as thumbnails that open the viewer, anything else as a
+            // chip — the same view, the same box, the same tap the owner's own pictures take.
+            if !resolvedAttachments.isEmpty {
+                ReferenceAttachmentsView(
+                    attachments: resolvedAttachments,
+                    profile: attachmentProfile,
+                    cachedBytes: { reference in
+                        AttachmentByteCache.data(for: reference.cacheKey(profile: attachmentProfile))
+                    },
+                    load: loadReference,
+                    onOpenImage: showPicture,
+                    onOpenFile: showFile)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             replyFileRows(files.links)
@@ -983,13 +1032,31 @@ struct MobileTranscriptRow: View {
         let summary = ToolPayload.headline(raw: detail?.args)
             ?? ToolPayload.headline(raw: detail?.context)
             ?? parsed.summary
-        return MobileToolRow(name: name,
-                             summary: summary,
-                             output: entry.tool?.detail,
-                             isRunning: running.contains(entry.id),
-                             durationMS: nil,
-                             standaloneMenu: false,
-                             messageID: entry.id)
+        return VStack(alignment: .leading, spacing: 4) {
+            MobileToolRow(name: name,
+                          summary: summary,
+                          output: entry.tool?.detail,
+                          isRunning: running.contains(entry.id),
+                          durationMS: nil,
+                          standaloneMenu: false,
+                          messageID: entry.id)
+
+            // A tool that saved a picture names it in its result. The card keeps the result
+            // verbatim and the picture is drawn under it in the one thumbnail shape: a tool row is
+            // a bot's row too, and an image is an image on either.
+            if !resolvedAttachments.isEmpty {
+                ReferenceAttachmentsView(
+                    attachments: resolvedAttachments,
+                    profile: attachmentProfile,
+                    cachedBytes: { reference in
+                        AttachmentByteCache.data(for: reference.cacheKey(profile: attachmentProfile))
+                    },
+                    load: loadReference,
+                    onOpenImage: showPicture,
+                    onOpenFile: showFile)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     /// A system line: punctuation, usually — and on 2026-11-25 a whole delegation batch report,

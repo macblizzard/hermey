@@ -36,15 +36,52 @@ public struct MessageAttachment: Identifiable, Hashable, Sendable {
     /// Bytes, likewise from the `📎` block's `(…, 20.8 KB)`. `nil` shows the type's word instead of
     /// a made-up size.
     public let size: Int?
+    /// The host route the bytes come from, when it is not the one a `@image:`/`@file:` reference
+    /// implies.
+    ///
+    /// A reference is one of two things on the wire, and they are served by two routes: the
+    /// engine's `@image:`/`@file:` line names a file inside the profile's `images/` or
+    /// `attachments/` folder (`GET /v1/attachments?profile=&path=`), and a link a bot writes into
+    /// its own reply names a path inside its workspace (`GET /v1/workspace/{profile}/file?path=`).
+    /// Both draw through one renderer, so the route travels with the attachment instead of the
+    /// renderer guessing it from the path — `nil` means the reference route, which is the shape
+    /// every stored message already has.
+    public let hostLocation: AttachmentLocation?
 
     public init(id: String, kind: Kind, path: String, name: String,
-                mimeType: String? = nil, size: Int? = nil) {
+                mimeType: String? = nil, size: Int? = nil,
+                hostLocation: AttachmentLocation? = nil) {
         self.id = id
         self.kind = kind
         self.path = path
         self.name = name
         self.mimeType = mimeType
         self.size = size
+        self.hostLocation = hostLocation
+    }
+
+    /// A file a bot wrote into its own workspace and linked in its reply.
+    ///
+    /// The link is the reference: it names the profile, the path inside the workspace folder, and
+    /// the size when the host wrote one. The type comes from the name, exactly as a chip's does, so
+    /// a `.png` is a picture and a `.pdf` stays a file — which is the whole rule for what draws as
+    /// a thumbnail.
+    public init(link: WorkspaceFileLink) {
+        let location = link.location
+        self.init(id: link.text,
+                  kind: location.kind.isImage ? .image : .file,
+                  path: link.path,
+                  name: link.name,
+                  size: link.size,
+                  hostLocation: location)
+    }
+
+    /// The route this attachment's bytes come from inside `profile`.
+    ///
+    /// `hostLocation` when the reference named its own route (a workspace link), and otherwise the
+    /// reference route — the one a stored `@image:`/`@file:` line resolves through.
+    public func location(profile: String) -> AttachmentLocation {
+        hostLocation ?? .reference(profile: profile, path: path)
     }
 
     /// The cache key this reference resolves to *inside one profile*: the fingerprint of the
@@ -56,7 +93,7 @@ public struct MessageAttachment: Identifiable, Hashable, Sendable {
     /// caches by this — the same key the upload path writes with — keeps one profile's bytes from
     /// ever answering another's, and makes a re-attach a different entry instead of a stale one.
     public func cacheKey(profile: String) -> String {
-        AttachmentLocation.reference(profile: profile, path: path).cacheKey
+        location(profile: profile).cacheKey
     }
 
     public var isImage: Bool { kind == .image }
@@ -129,6 +166,33 @@ extension MessageRefs {
     }
 
     // MARK: Shapes
+
+    /// A bot's reply as drawing needs it: the words, and every picture it named.
+    ///
+    /// A reply names a file two ways, from two different places:
+    ///
+    ///   * a **link** to the host's workspace route — `/v1/workspace/{profile}/file?path=…`, which
+    ///     is what a bot writes when it saves a screenshot or a report;
+    ///   * a **reference line** — `@image:…` / `@file:…`, the same shape a stored user message
+    ///     carries, which is what the engine writes when a tool handed it a file.
+    ///
+    /// Both point at bytes the host holds, and both are taken out of the prose and handed to the
+    /// one renderer, which draws a picture as a thumbnail and anything else as a chip. Note what is
+    /// **not** here: a role. A bot's row and the owner's row parse through the same functions, so
+    /// there is no second place for a role to fall through, and an image a bot sends is an image
+    /// before anything decides whose message it is.
+    ///
+    /// Only pictures are collected — a link to a PDF keeps the chip row the reply already drew for
+    /// it, because a doc is not something a thumbnail can be.
+    public static func replyAttachments(in text: String) -> MessageAttachmentScan {
+        let references = attachments(in: text)
+        let links = WorkspaceLinkScan.scan(references.body)
+        var found = references.attachments
+        for link in links.links where link.location.kind.isImage {
+            found.append(MessageAttachment(link: link))
+        }
+        return MessageAttachmentScan(body: links.prose, attachments: found)
+    }
 
     /// `@image:<path>` or `@file:<path>` starting the line.
     private static func reference(fromLine line: String) -> MessageAttachment? {
@@ -214,7 +278,8 @@ extension MessageRefs {
                                             path: existing.path,
                                             name: existing.name,
                                             mimeType: existing.mimeType ?? reference.mimeType,
-                                            size: existing.size ?? reference.size)
+                                            size: existing.size ?? reference.size,
+                                            hostLocation: existing.hostLocation ?? reference.hostLocation)
             return
         }
         list.append(reference)
@@ -340,7 +405,7 @@ public enum AttachmentReferenceReader {
             AttachmentByteCache.store(disk, for: key)
             return disk
         }
-        let url = try await fetch(.reference(profile: profile, path: attachment.path))
+        let url = try await fetch(attachment.location(profile: profile))
         guard let data = try? Data(contentsOf: url), !data.isEmpty else {
             throw AttachmentFetchError.cacheUnavailable
         }

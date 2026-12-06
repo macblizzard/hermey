@@ -244,7 +244,7 @@ public extension TranscriptEntry {
     func referenceAttachments(profile: String) -> [SentAttachment] {
         guard role == .user, attachments.isEmpty else { return [] }
         return MessageRefs.attachments(in: text).attachments.map { reference in
-            let location = AttachmentLocation.reference(profile: profile, path: reference.path)
+            let location = reference.location(profile: profile)
             return SentAttachment(id: reference.id,
                                   name: reference.name,
                                   isImage: reference.isImage,

@@ -7,6 +7,15 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.706] — 2026-12-06
+
+### Changed
+
+- **A picture a bot sends is drawn as a thumbnail, not as a file chip.** A bot that answers with an
+  image now shows the image — sized to the transcript, tappable — instead of a row named after a
+  file. Tapping opens it in the viewer at full size; everything else a bot attaches keeps its chip,
+  because a name and a size is all a `.zip` has to offer.
+
 ## [0.1.705] — 2026-12-06
 
 ### Fixed
