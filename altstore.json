@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.705",
-          "buildVersion": "705",
-          "date": "2026-12-06T13:03:40Z",
-          "localizedDescription": "### Fixed\n\n- **The in-progress row's face sits on the line, and is bigger.** The row was `firstTextBaseline`\n  aligned, and a face is not text: SwiftUI falls back to the view's bottom edge, which pinned the\n  avatar's bottom to the words' baseline and lifted its centre level with the top of the glyphs \u2014 a\n  superscript rather than a pair. The row is centred now, with the phrase held to one line, and the\n  face is derived from the phrase font's line height at 1.44\u00d7 (the 1.2 the row needed, plus the\n  20% asked for), so it follows the text step instead of a literal point size.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.705/Hermey-0.1.705-b705.ipa",
-          "size": 6732435,
+          "version": "0.1.706",
+          "buildVersion": "706",
+          "date": "2026-12-06T13:33:08Z",
+          "localizedDescription": "### Changed\n\n- **A picture a bot sends is drawn as a thumbnail, not as a file chip.** A bot that answers with an\n  image now shows the image \u2014 sized to the transcript, tappable \u2014 instead of a row named after a\n  file. Tapping opens it in the viewer at full size; everything else a bot attaches keeps its chip,\n  because a name and a size is all a `.zip` has to offer.",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.706/Hermey-0.1.706-b706.ipa",
+          "size": 6742495,
           "minOSVersion": "17.0",
-          "sha256": "fcad86fb32bf802496c5497e49e8e9c05b231feb5bad458a9574a4e32bdbedbd"
+          "sha256": "689aa7c6c75b3b703dad8a90ff36ad8b580e56ed11db2663c59789c6193af673"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.705 (705)",
-      "identifier": "hermes-0.1.705-705",
-      "caption": "### Fixed\n\n- **The in-progress row's face sits on the line, and is bigger.** The row was `firstTextBaseline`\n  aligned, and a face is not text: SwiftUI falls back to the view's bottom edge, which pinned the\n  avatar's bottom to the words' baseline and lifted its centre level with the top of the glyphs \u2014 a\n  superscript rather than a pair. The row is centred now, with the phrase held to one line, and the\n  face is derived from the phrase font's line height at 1.44\u00d7 (the 1.2 the row needed, plus the\n  20% asked for), so it follows the text step instead of a literal point size.",
-      "date": "2026-12-06T13:03:40Z",
+      "title": "Hermes 0.1.706 (706)",
+      "identifier": "hermes-0.1.706-706",
+      "caption": "### Changed\n\n- **A picture a bot sends is drawn as a thumbnail, not as a file chip.** A bot that answers with an\n  image now shows the image \u2014 sized to the transcript, tappable \u2014 instead of a row named after a\n  file. Tapping opens it in the viewer at full size; everything else a bot attaches keeps its chip,\n  because a name and a size is all a `.zip` has to offer.",
+      "date": "2026-12-06T13:33:08Z",
       "tintColor": "#9A9AA0"
     }
   ],
