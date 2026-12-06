@@ -35,14 +35,8 @@ struct ApprovalSettingsTab: View {
                                         .font(TypeScale.font(TypeScale.md, weight: .medium))
                                         .foregroundStyle(Tokens.textPrimary)
                                     if mode == .smart {
-                                        Text("Recommended")
-                                            .font(TypeScale.font(TypeScale.caption))
-                                            .foregroundStyle(Tokens.accentText)
                                     }
                                 }
-                                Text(mode.detail)
-                                    .font(TypeScale.font(TypeScale.caption))
-                                    .foregroundStyle(Tokens.textMuted)
                             }
                             Spacer(minLength: 4)
                         }
@@ -56,10 +50,6 @@ struct ApprovalSettingsTab: View {
                 }
             } header: {
                 Text("Approvals · all bots")
-            } footer: {
-                Text(footer)
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
             }
 
             if let error {

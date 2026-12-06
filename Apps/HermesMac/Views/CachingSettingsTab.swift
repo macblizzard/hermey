@@ -52,20 +52,11 @@ struct CachingSettingsTab: View {
                         .tint(Tokens.success)
                         .accessibilityIdentifier("caching.\(section.rawValue)")
                         .hermeyFocusQuiet()
-                    Text(section.explanation)
-                        .font(TypeScale.font(TypeScale.caption))
-                        .foregroundStyle(Tokens.textMuted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 2)
             }
         } header: {
             Text(CacheCopy.sectionsHeader)
-        } footer: {
-            Text(CacheCopy.sectionsFooter)
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -87,11 +78,6 @@ struct CachingSettingsTab: View {
             .hermeyFocusQuiet()
         } header: {
             Text(CacheCopy.limitTitle)
-        } footer: {
-            Text(CacheCopy.limitFooter)
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -107,10 +93,6 @@ struct CachingSettingsTab: View {
             }
         } header: {
             Text(CacheCopy.usageHeader)
-        } footer: {
-            Text(CacheCopy.usageFooter)
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
         }
     }
 
@@ -136,11 +118,6 @@ struct CachingSettingsTab: View {
                 .disabled(model.cacheBusy)
                 .accessibilityIdentifier("caching.reset")
                 .hermeyFocusQuiet()
-        } footer: {
-            Text(CacheCopy.resetFooter)
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

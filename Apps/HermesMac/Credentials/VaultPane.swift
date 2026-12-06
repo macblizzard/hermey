@@ -38,11 +38,6 @@ struct VaultSettingsTab: View {
                 content
             } header: {
                 Text("Vault")
-            } footer: {
-                Text("Secrets your bots use, kept on this host. A value is written once and never shown "
-                     + "again — it can be replaced, never read. A bot can ask to use one by name.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
             }
 
             if let actionError {
@@ -257,9 +252,6 @@ struct VaultAddSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Name")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
                 TextField("openai.main", text: $name)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
@@ -272,9 +264,6 @@ struct VaultAddSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Where it is for (optional)")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
                 TextField("api.openai.com", text: $site)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()

@@ -26,10 +26,6 @@ struct AppearanceSettingsTab: View {
                 .font(TypeScale.font(Tokens.textLG, weight: .semibold))
                 .foregroundStyle(Tokens.textPrimary)
 
-            Text("Colours for the whole app. The same list is in the ⌘K palette.")
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
 
             ThemePicker()
 
@@ -58,10 +54,6 @@ struct AppearanceSettingsTab: View {
                 .font(TypeScale.font(Tokens.textLG, weight: .semibold))
                 .foregroundStyle(Tokens.textPrimary)
 
-            Text("How opaque the window is. Lower values let the desktop show through.")
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
                 Image(systemName: "circle.lefthalf.filled")
@@ -74,11 +66,6 @@ struct AppearanceSettingsTab: View {
                     .accessibilityIdentifier("appearanceOpacitySlider")
                     .hermeyFocusQuiet()
 
-                Text("\(percent) %")
-                    .font(.system(size: TypeScale.caption, design: .monospaced))
-                    .foregroundStyle(Tokens.textSecondary)
-                    .monospacedDigit()
-                    .frame(width: 44, alignment: .trailing)
             }
 
             Button("Opaque") {
@@ -93,10 +80,6 @@ struct AppearanceSettingsTab: View {
                 .font(TypeScale.font(Tokens.textLG, weight: .semibold))
                 .foregroundStyle(Tokens.textPrimary)
 
-            Text("How big a row in the bot list is: the face, the name and the line under it move together. The middle is the size the list shipped with.")
-                .font(TypeScale.font(TypeScale.caption))
-                .foregroundStyle(Tokens.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 10) {
                 Image(systemName: "textformat.size")
@@ -109,11 +92,6 @@ struct AppearanceSettingsTab: View {
                     .accessibilityIdentifier("appearanceBotListScale")
                     .hermeyFocusQuiet()
 
-                Text("\(Int((listScale * 100).rounded())) %")
-                    .font(.system(size: TypeScale.caption, design: .monospaced))
-                    .foregroundStyle(Tokens.textSecondary)
-                    .monospacedDigit()
-                    .frame(width: 44, alignment: .trailing)
             }
 
             BotListScalePreview(scale: listScale)

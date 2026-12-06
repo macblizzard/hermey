@@ -6,13 +6,16 @@ import SwiftUI
 
 /// The Mac's Settings window — `⌘,`, a real `Settings` scene, not another sheet.
 ///
-/// Three tabs, in the order the contract fixes (`docs/ENDLESS-CHAT.md` §4): how the chat behaves,
-/// which bots exist, and the connection this Mac holds. The phone's Settings screen is the same
-/// list of facts at a different size.
+/// **One vertical list, one pane.** The window used to be a `TabView` with twelve tabs across the
+/// top: at 820 pt the bar pushed the last of them behind a chevron, and the only way to find a pane
+/// was to read a row of labels. Now the panes are a vertical list down the left — grouped the way
+/// the owner thinks about them (the chat, the bots, what they may do, then this Mac) — and the
+/// chosen pane fills the window. Nothing here explains itself in a sentence: a control's label says
+/// what it does, and a caption that only restated the label is gone.
 struct MacSettingsView: View {
     @ObservedObject var store: WorkspaceStore
 
-    /// The updater action from `HermesMacApp`, forwarded to the About tab. Explicit rather than a
+    /// The updater action from `HermesMacApp`, forwarded to the About pane. Explicit rather than a
     /// default so a new caller has to decide what pressing "Check for Updates" does.
     let checkForUpdates: () -> Void
 
@@ -23,72 +26,74 @@ struct MacSettingsView: View {
     /// fight over the same presentation slot.
     @State private var botForSettings: Bot?
 
-    var body: some View {
-        TabView {
-            ChatSettingsTab(store: store)
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+    @State private var pane: Pane = .chat
 
-            BotsSettingsTab(store: store, botForSettings: $botForSettings)
-                .tabItem { Label("Bots", systemImage: "person.2") }
+    /// Every pane, in the order the list draws them, with the group each belongs to.
+    enum Pane: String, CaseIterable, Identifiable {
+        case chat, bots, approvals, integrations, vault, computer, connection
+        case appearance, notifications, caching, shortcuts
+        case about
 
-            // One switch for every bot's approval policy. Next to Bots because it is about what the
-            // bots may *do*, not about who they are.
-            ApprovalSettingsTab(store: store)
-                .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
+        var id: String { rawValue }
 
-            // The owner's own accounts. Next to Approvals because both answer "what may the bots do",
-            // and both are the owner's decision rather than a per-bot setting.
-            IntegrationsTab(store: store)
-                .tabItem { Label("Integrations", systemImage: "link.badge.plus") }
-
-            // The host's vault, by name — what the bots may use and the owner may remove. Next to
-            // Integrations because both are the owner's own credentials; separate because this one
-            // lists secrets that are never shown, only named.
-            VaultSettingsTab(store: store)
-                .tabItem { Label("Vault", systemImage: "lock.shield") }
-
-            // The Mac as a local computer. Same pattern as the other native clients: a toggle in
-            // settings, no inbound port and no SSH.
-            LocalComputerSettingsView(store: store)
-                .tabItem { Label("Computer", systemImage: "desktopcomputer") }
-
-            ConnectionSettingsTab(store: store,
-                                  openDevices: { openWindow(id: "paired-devices") })
-                .tabItem { Label("Connection", systemImage: "bolt.horizontal") }
-
-            AppearanceSettingsTab()
-                .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
-
-            // Next to Appearance because both answer "how does this app behave on this Mac",
-            // and separate from Chat because the *permission* is the system's, not the chat's.
-            NotificationsSettingsTab(store: store)
-                .tabItem { Label("Notifications", systemImage: "bell") }
-
-            // What this Mac keeps, with real byte counts and the switches that govern them. Last
-            // before About, because storage is something a user looks for rather than tunes daily.
-            CachingSettingsTab(store: store)
-                .tabItem { Label("Caching", systemImage: "internaldrive") }
-
-            // The keyboard: every action the app answers to, with the combination it holds now and
-            // a field to change it. A Mac feature end to end — it edits the menu bar — so it sits
-            // beside About at the end rather than in the middle of the chat preferences. The phone
-            // has no such pane, and needs none: it has no hardware keyboard to bind.
-            ShortcutsSettingsTab(center: store.shortcuts)
-                .tabItem { Label("Shortcuts", systemImage: "keyboard") }
-
-            // Last: a version number is something a user goes looking for, and it reports the
-            // build CI stamped rather than anything this file could guess.
-            AboutSettingsTab(store: store, checkForUpdates: checkForUpdates)
-                .tabItem { Label("About", systemImage: "info.circle") }
+        var title: String {
+            switch self {
+            case .chat: return "Chat"
+            case .bots: return "Bots"
+            case .approvals: return "Approvals"
+            case .integrations: return "Integrations"
+            case .vault: return "Vault"
+            case .computer: return "Computer"
+            case .connection: return "Connection"
+            case .appearance: return "Appearance"
+            case .notifications: return "Notifications"
+            case .caching: return "Caching"
+            case .shortcuts: return "Shortcuts"
+            case .about: return "About"
+            }
         }
-        // Twelve tabs now (Chat, Bots, Approvals, Integrations, Vault, Computer, Connection,
-        // Appearance, Notifications, Caching, Shortcuts, About): the bar pushes the last tab behind a
-        // chevron when the window is too narrow.
-        .frame(width: 820, height: 500)
+
+        var icon: String {
+            switch self {
+            case .chat: return "bubble.left.and.bubble.right"
+            case .bots: return "person.2"
+            case .approvals: return "checkmark.shield"
+            case .integrations: return "link.badge.plus"
+            case .vault: return "lock.shield"
+            case .computer: return "desktopcomputer"
+            case .connection: return "bolt.horizontal"
+            case .appearance: return "circle.lefthalf.filled"
+            case .notifications: return "bell"
+            case .caching: return "internaldrive"
+            case .shortcuts: return "keyboard"
+            case .about: return "info.circle"
+            }
+        }
+
+        /// The group heading the list draws above this pane, or `nil` when it continues the group.
+        static func group(for pane: Pane) -> String? {
+            switch pane {
+            case .chat: return "Conversation"
+            case .approvals: return "Permissions"
+            case .appearance: return "This Mac"
+            case .about: return "Product"
+            default: return nil
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider().overlay(Tokens.border)
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(width: 780, height: 560)
         .background(Tokens.canvas)
-        // Settings is a separate window, so it carries its own direction: the window title, the tab
-        // bar, section headers and the small buttons are drawn by AppKit and were staying dark on a
-        // light palette (reported with a screenshot: white title and invisible tab labels on cream).
+        // Settings is a separate window, so it carries its own direction: the window title, the
+        // section headers and the small buttons are drawn by AppKit and were staying dark on a
+        // light palette (reported with a screenshot: white title, invisible labels on cream).
         .hermesThemeChrome()
         // Escape and a click outside both close this window, the way every other surface in the
         // app closes. Before this, Escape here did nothing to the window and closed the sidebar
@@ -104,17 +109,101 @@ struct MacSettingsView: View {
                                 conversationIsOpen: store.model.selectedBotID == bot.id)
             .hermesSheetChrome()
         }
-        // Settings is its own window, outside the workspace root's environment, so the Bots tab's
-        // rows and the settings sheet it opens would otherwise draw the old shape face for a bot
-        // that has an avatar. Same library, same source: the store the window already observes.
+        // Settings is its own window, outside the workspace root's environment, so the Bots pane's
+        // rows and the sheet it opens would otherwise draw the old shape face for a bot that has an
+        // avatar. Same library, same source: the store the window already observes.
         .environment(\.botAvatars, BotAvatarLibrary(avatars: store.botAvatars))
+    }
+
+    // MARK: the list
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Pane.allCases) { item in
+                    if let group = Pane.group(for: item) {
+                        Text(group)
+                            .font(TypeScale.font(TypeScale.caption, weight: .semibold))
+                            .foregroundStyle(Tokens.textMuted)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                    }
+                    button(for: item)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
+        }
+        .frame(width: 196)
+        .background(Tokens.sidebar)
+    }
+
+    private func button(for item: Pane) -> some View {
+        Button {
+            pane = item
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 16)
+                Text(item.title)
+                    .font(TypeScale.font(Tokens.textSM, weight: pane == item ? .semibold : .regular))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(pane == item ? Tokens.textPrimary : Tokens.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(pane == item ? Tokens.accentSoft : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hermeyFocusQuiet()
+        .accessibilityAddTraits(pane == item ? [.isSelected] : [])
+    }
+
+    // MARK: the pane
+
+    @ViewBuilder
+    private var detail: some View {
+        switch pane {
+        case .chat:
+            ChatSettingsPane(store: store)
+        case .bots:
+            BotsSettingsPane(store: store, botForSettings: $botForSettings)
+        case .approvals:
+            ApprovalSettingsTab(store: store)
+        case .integrations:
+            IntegrationsTab(store: store)
+        case .vault:
+            VaultSettingsTab(store: store)
+        case .computer:
+            LocalComputerSettingsView(store: store)
+        case .connection:
+            ConnectionSettingsPane(store: store,
+                                   openDevices: { openWindow(id: "paired-devices") })
+        case .appearance:
+            AppearanceSettingsTab()
+        case .notifications:
+            NotificationsSettingsTab(store: store)
+        case .caching:
+            CachingSettingsTab(store: store)
+        case .shortcuts:
+            ShortcutsSettingsTab(center: store.shortcuts)
+        case .about:
+            AboutSettingsTab(store: store, checkForUpdates: checkForUpdates)
+        }
     }
 }
 
 // MARK: - Chat
 
 /// The three preferences `AppModel` persists, written straight back to it.
-private struct ChatSettingsTab: View {
+private struct ChatSettingsPane: View {
     @ObservedObject var store: WorkspaceStore
 
     var body: some View {
@@ -123,39 +212,20 @@ private struct ChatSettingsTab: View {
                 Toggle("Show reasoning", isOn: reasoningBinding)
                     .tint(Tokens.success)
                     .hermeyFocusQuiet()
-                Text("The model's thinking, above each answer.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
 
                 Toggle("Expand reasoning automatically", isOn: reasoningExpandedBinding)
                     .tint(Tokens.success)
                     .hermeyFocusQuiet()
-                Text("Open the model's thinking on arrival instead of a click.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
 
                 Toggle("Show tool calls", isOn: toolCallsBinding)
                     .tint(Tokens.success)
                     .hermeyFocusQuiet()
-                Text("A card for every command, with its result. Off hides them from the chat.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
             } header: {
                 Text("What the chat draws")
-            } footer: {
-                // Compaction is the host's job, at its own `compression.threshold`: it compacts at
-                // the start of a turn when the context crosses it. A second threshold here was an
-                // opinion the app is not entitled to — and it could compact a thread the host was
-                // about to.
-                Text("The host compacts a conversation on its own when it nears the model's window. The header still shows how full the context is.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // The ceiling on one Bot Chat. Its own section because it is the one chat preference
-            // that is about the conversation's *size* rather than what a row draws, and because the
-            // sentence underneath is the whole reassurance: nothing is deleted.
+            // about the conversation's *size* rather than what a row draws.
             Section {
                 Picker("Start a new chat after", selection: ceilingBinding) {
                     ForEach(BotChatCeiling.choices, id: \.self) { choice in
@@ -163,17 +233,8 @@ private struct ChatSettingsTab: View {
                     }
                 }
                 .hermeyFocusQuiet()
-                Text(BotChatCeiling.explanation)
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
             } header: {
                 Text("Long conversations")
-            } footer: {
-                Text("Takes effect the next time you open a bot. Never turns the roll off; the conversation then only gets faster paging, not smaller.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)
@@ -203,16 +264,13 @@ private struct ChatSettingsTab: View {
         Binding(get: { store.model.botChatCeiling },
                 set: { store.model.botChatCeiling = $0 })
     }
-
 }
 
 // MARK: - Bots
 
-/// The bot settings entry point.
-///
-/// The panel's context menu already opens a bot's sheet; this tab is the same door with the list
-/// in front of you, plus the pin/hide switches that shape the panel's order.
-private struct BotsSettingsTab: View {
+/// The bot settings entry point: the roster, with the pin/hide switches that shape the panel's
+/// order, then what a new bot starts from and the backup file.
+private struct BotsSettingsPane: View {
     @ObservedObject var store: WorkspaceStore
     @Binding var botForSettings: Bot?
 
@@ -235,7 +293,7 @@ private struct BotsSettingsTab: View {
                         }
                     }
                     // The roster as a whole, below the bots themselves: what a new bot starts from,
-                    // and a file that can rebuild all of this on another host (asked for 2026-11-15).
+                    // and a file that can rebuild all of this on another host (asked 2026-11-15).
                     Section("New bots start from") {
                         DefaultSoulPane(current: model.botDefaults.soul.text,
                                         builtIn: model.botDefaults.builtIn,
@@ -324,7 +382,7 @@ private struct BotsSettingsTab: View {
 /// Host, state, latency — the facts that explain whether a message gets through — then the four
 /// ways to change them. Device management is one button: the list is reference material on its
 /// own window, and it has to be readable while the socket is down.
-private struct ConnectionSettingsTab: View {
+private struct ConnectionSettingsPane: View {
     @ObservedObject var store: WorkspaceStore
     let openDevices: () -> Void
 
@@ -350,21 +408,12 @@ private struct ConnectionSettingsTab: View {
                 }
             } header: {
                 Text("Host")
-            } footer: {
-                // Where it is kept matters on an unsigned build: the Keychain can refuse, and then the
-                // pairing lives in a user-only file. Saying which one is why a relaunch is predictable.
-                Text(store.isPaired
-                     ? "Disconnecting closes the socket but keeps this Mac paired. \(store.pairingStorageDescription ?? "")"
-                     : "Nothing is paired yet. Pair with the bridge running on your Hermes host.")
-                    .font(TypeScale.font(TypeScale.caption))
-                    .foregroundStyle(Tokens.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
                 if store.isPaired, store.model.connection.isLive {
                     Button("Disconnect") { Task { await store.disconnect() } }
-                    .hermeyFocusQuiet()
+                        .hermeyFocusQuiet()
                 } else if store.isPaired {
                     Button("Connect") { Task { await store.connect() } }
                         .disabled(store.model.connection == .connecting)
@@ -379,10 +428,9 @@ private struct ConnectionSettingsTab: View {
                     .hermeyFocusQuiet()
                 if store.isPaired {
                     Button("Unpair this Mac…", role: .destructive) { confirmingUnpair = true }
-                    .hermeyFocusQuiet()
+                        .hermeyFocusQuiet()
                 }
             }
-
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -394,8 +442,6 @@ private struct ConnectionSettingsTab: View {
             .hermeyFocusQuiet()
             Button("Cancel", role: .cancel) {}
             .hermeyFocusQuiet()
-        } message: {
-            Text("The refresh token is deleted from this Mac. The device stays in the host's list until you revoke it there.")
         }
     }
 
