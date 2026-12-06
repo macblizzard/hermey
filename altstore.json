@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.710",
-          "buildVersion": "710",
-          "date": "2026-12-06T14:13:51Z",
-          "localizedDescription": "Build 0.1.710 (710).",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.710/Hermey-0.1.710-b710.ipa",
-          "size": 6742495,
+          "version": "0.1.711",
+          "buildVersion": "711",
+          "date": "2026-12-06T15:24:55Z",
+          "localizedDescription": "The open conversation follows the bot into the session its newest message landed in, so a reply no longer waits for a bot switch. The sidebar + is a flat drawn square with an AppKit click box.",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.711/Hermey-0.1.711-b711.ipa",
+          "size": 6744887,
           "minOSVersion": "17.0",
-          "sha256": "60bf77fa6eee80701bbaae00dccaa0ffd2f3a5dac501f5022f926ea2f11e057c"
+          "sha256": "ce7c5a023ffa3337c080aeaa00dee1cbd82992c56d48d96ec93042708ca47d3a"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.710 (710)",
-      "identifier": "hermes-0.1.710-710",
-      "caption": "Build 0.1.710 (710).",
-      "date": "2026-12-06T14:13:51Z",
+      "title": "Hermes 0.1.711 (711)",
+      "identifier": "hermes-0.1.711-711",
+      "caption": "The open conversation follows the bot into the session its newest message landed in, so a reply no longer waits for a bot switch. The sidebar + is a flat drawn square with an AppKit click box.",
+      "date": "2026-12-06T15:24:55Z",
       "tintColor": "#9A9AA0"
     }
   ],
