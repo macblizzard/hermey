@@ -3,10 +3,10 @@ import SwiftUI
 
 /// The line that stands in for the answer before the first token arrives.
 ///
-/// "Hermey is working…" is true and says nothing. Hermes has a voice — a kaomoji and a verb — so the
-/// wait is narrated in it, and the phrase moves every few seconds so a slow tool cannot make the
-/// app look frozen. The phrase is presentation, not host state: it never claims to know what the
-/// host is doing, only that something is.
+/// "Hermey is working…" is true and says nothing; so does a rotation of moods. The words here are
+/// earned from what the bot is doing — `BotStateWord`'s vocabulary, the same table the roster badge,
+/// the pet's balloon and the Live Activity read — so the row cannot say "Working" while the face says
+/// reading, and a slow tool cannot make it look like decoration either.
 public struct WorkingStatus: View {
     /// Whose work this is. With a bot the row wears that bot's face, turning in place of the wheel —
     /// a wheel says something is happening, a face says *which bot* is happening. A caller with no
@@ -18,27 +18,25 @@ public struct WorkingStatus: View {
     /// The bot's stored face, so the row and the roster cannot disagree about which body it wears.
     public var color: String?
 
-    @State private var index: Int
-
     /// The face on this line, in points: the old 16 pt, +15 %, because at 16 it read as too small
     /// beside the phrase (asked for by the owner on 2026-11-26). One constant, so the number is
     /// stated once and a guard can pin the ratio; the row's height still comes from the text.
     public static let avatarSide: CGFloat = 16 * 1.15
 
-    private let ticker = Timer.publish(every: 3.2, on: .main, in: .common).autoconnect()
-
-    /// The rotations. They are written to be read quickly and to sound like a person thinking,
-    /// because that is what the row is standing in for.
-    static let phrases: [String] = [
-        "◉_◉ deliberating…",
-        "(´･_･`) musing…",
-        "(¬‿¬) pondering…",
-        "٩(๑❛ᴗ❛๑)۶ thinking it through…",
-        "(・_・;) untangling…",
-        "(°ロ°)☝ looking closely…",
-        "(´-ω-`) chewing on it…",
-        "(￣▽￣)ノ working…",
-    ]
+    /// One sentence, earned from what the bot is doing — never a rotation of moods.
+    ///
+    /// This row used to cycle eight kaomoji phrases every 3.2 seconds ("untangling…", "pondering…").
+    /// That is decoration standing where a status belongs: the words should say what the work is. The
+    /// vocabulary is `BotStateWord`'s, so the row, the roster badge, the pet's balloon and the Live
+    /// Activity cannot drift apart; the trailing ellipsis is added here, because this row is only
+    /// drawn while something is in flight.
+    static func phrase(for activity: BotAvatarActivity) -> String {
+        let word = BotStateWord(rawValue: activity.rawValue)?.label ?? "Working"
+        switch activity {
+        case .idle, .waiting, .blocked, .done: return word
+        default: return word + "\u{2026}"
+        }
+    }
 
     public init(bot: String? = nil,
                 activity: BotAvatarActivity = .working,
@@ -46,8 +44,6 @@ public struct WorkingStatus: View {
         self.bot = bot
         self.activity = activity
         self.color = color
-        // A different opening phrase each turn: a fixed one reads as a stuck label.
-        _index = State(initialValue: Int(Date().timeIntervalSince1970) % WorkingStatus.phrases.count)
     }
 
     public var body: some View {
@@ -72,7 +68,7 @@ public struct WorkingStatus: View {
             }
 
 
-            Text(WorkingStatus.phrases[index % WorkingStatus.phrases.count])
+            Text(WorkingStatus.phrase(for: activity))
                 .font(TypeScale.font(Tokens.textMD))
                 .foregroundStyle(Tokens.textMuted)
                 .lineLimit(1)
@@ -80,11 +76,6 @@ public struct WorkingStatus: View {
 
         }
         .padding(.vertical, 2)
-        .onReceive(ticker) { _ in
-            withAnimation(.easeInOut(duration: 0.25)) {
-                index += 1
-            }
-        }
-        .accessibilityLabel("Hermey is working")
+        .accessibilityLabel("Hermey is \(WorkingStatus.phrase(for: activity))")
     }
 }
