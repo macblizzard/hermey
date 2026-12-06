@@ -145,6 +145,87 @@ final class StaleConversationTests: XCTestCase {
         await model.stop()
     }
 
+    /// The report itself: a reply the row announced, in a conversation the open pane is not in.
+    ///
+    /// The bot's newest message can land in a **different session** than the one the pane holds —
+    /// the host opens a new one for the bot (a compaction rotates the Bot Chat's id, a routine run,
+    /// another device, a bot-to-bot turn). Both halves of the pane then conspired: reading the id on
+    /// screen still *succeeds* (it is a real, older conversation), so `followMovedConversation` was
+    /// never tried, and the read stamped that old conversation with the new one's bot-level time, so
+    /// the sweep's re-read guard read "nothing newer on the host" from then on. Only switching to
+    /// another bot and back — which re-resolves the bot's conversation from scratch — recovered.
+    func testAnOpenChatFollowsTheBotsNewestMessageIntoAnotherSession() async {
+        let cody = bot("stale-moved")
+        defer { forget([cody]) }
+        let old = "20260101_000004_stale_old"
+        let moved = "20260101_000005_stale_moved"
+        let (model, client) = await opened("moved", entries: [line("older reply")], bots: [cody],
+                                          session: old)
+        // Two conversations for one bot, each answering for its own id.
+        client.entriesByRequestedID[old] = [line("older reply")]
+        client.entriesByRequestedID[moved] = [line("older reply"), line("the reply that never appeared")]
+        // The host names the conversation it answered for, the way a re-minted Bot Chat does.
+        client.storedByRequestedID[moved] = moved
+        // The roster: the bot's conversation is `moved` now. Neither row carries the Bot Chat name,
+        // so "newest" is settled by the message count — the same rule `newestExistingConversation`
+        // uses on a real store full of empty sessions.
+        client.profileSessions = [SessionSummary(id: moved, title: "", messageCount: 2),
+                                  SessionSummary(id: old, title: "", messageCount: 1)]
+
+        await model.endlessSession(for: cody)
+        XCTAssertEqual(model.selectedSessionID, old, "the fixture did not open the conversation it meant to")
+        XCTAssertEqual(model.transcript.map(\.text), ["older reply"])
+
+        // The reply lands in the bot's *new* conversation. The socket in this app carries nothing
+        // this window can place, so the sweep is the only witness — the row and the badge move.
+        client.previewFeed = BotPreviewFeed(
+            previews: [cody: preview("the reply that never appeared")], unread: [cody: 1])
+        await model.loadBotPreviews(force: true)
+
+        XCTAssertEqual(model.selectedSessionID, moved,
+                       "the pane stayed on the conversation the bot's reply was not in")
+        XCTAssertEqual(model.transcript.map(\.text), ["older reply", "the reply that never appeared"],
+                       "the reply the row announced is still missing from the open pane")
+        XCTAssertEqual(model.transcriptOwner, cody)
+
+        // And it settles: the pane holds the message the bot-level stamp belongs to, so the next
+        // sweep has nothing to follow and nothing to re-read. A follow on every sweep is a resume
+        // storm on a 25 s clock.
+        let resumes = client.resumed.count
+        await model.loadBotPreviews(force: true)
+        XCTAssertEqual(client.resumed.count, resumes, "a settled pane was resumed again")
+        await model.stop()
+    }
+
+    /// The other side of the same rule: a conversation the owner picked by hand is not the bot's
+    /// endless chat, and a message written to the endless one must not pull them out of it.
+    func testAHandPickedConversationIsNotPulledAwayByANewEndlessMessage() async {
+        let cody = bot("stale-picked")
+        defer { forget([cody]) }
+        let picked = "20260101_000006_stale_picked"
+        let endless = "20260101_000007_stale_endless"
+        let (model, client) = await opened("picked", entries: [line("older reply")], bots: [cody],
+                                          session: picked)
+        client.entriesByRequestedID[picked] = [line("older reply")]
+        client.entriesByRequestedID[endless] = [line("older reply"), line("the endless reply")]
+        client.storedByRequestedID[endless] = endless
+        client.profileSessions = [SessionSummary(id: endless, title: "", messageCount: 2),
+                                  SessionSummary(id: picked, title: "", messageCount: 1)]
+
+        await model.openSession(picked, for: cody)
+        XCTAssertEqual(model.selectedSessionID, picked)
+
+        client.previewFeed = BotPreviewFeed(
+            previews: [cody: preview("the endless reply")], unread: [cody: 1])
+        await model.loadBotPreviews(force: true)
+
+        XCTAssertEqual(model.selectedSessionID, picked,
+                       "a message in the endless chat moved a conversation the owner chose")
+        XCTAssertEqual(model.transcript.map(\.text), ["older reply"],
+                       "another conversation's rows were drawn over the picked one")
+        await model.stop()
+    }
+
     func testTheSameSweepDoesNotReReadTwice() async {
         // The reconcile must settle: once the transcript contains the host's newest message, the next
         // sweep has nothing to do. A storm here would be a resume every 25 s per open conversation.
