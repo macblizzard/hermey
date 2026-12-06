@@ -64,7 +64,7 @@ struct BotSidebarView: View {
 
     /// The ＋'s hover. Its own state rather than `hoverFill` because the fill also has to go back
     /// to rest when a menu opens over it, which only this view can see. Written by AppKit pointer
-    /// tracking (`HoverReporter`), not by `onHover` — see `addMenu`.
+    /// tracking (`PointerButton`), not by `onHover` — see `addMenu`.
     @State private var isAddMenuHovered = false
     /// How wide the row's two verbs are, measured by the header. The title-bar band behind the row
     /// is laid out to stop at this width — see `header` and `VerbsWidthKey`.
@@ -529,70 +529,51 @@ struct BotSidebarView: View {
 
     /// The plus: the one button in the row that is a verb rather than a view control.
     ///
-    /// **A `Button` drawing an `NSMenu`, not a `Menu`.** It was a borderless `Menu` and the owner
-    /// reported both halves failing: no hover feedback, and clicks landing only in parts of the
-    /// square. A borderless menu is an `NSPopUpButton`, and its cell owns both behaviours — it
-    /// highlights with its own idea of a disabled-looking title, and it hit-tests the *title rect*
-    /// rather than the square this control draws. A SwiftUI `onHover` around that cell never
-    /// arrived, and `NSTrackingArea` behind it did not either: the import-drawn square had a target
-    /// smaller than itself, with corners that took nothing.
+    /// **Drawn in SwiftUI, answered by AppKit.** Every arrangement that let SwiftUI own the *press*
+    /// failed the owner in a different place:
     ///
-    /// A plain `Button` is a SwiftUI control: its hit box is whatever `contentShape` says (the whole
-    /// square, corners included) and `onHover` is the pointer crossing that same box. The menu is
-    /// built as an `NSMenu` and popped at the pointer — which is where the owner's click just was —
-    /// so what opens is still the native menu, with the same items, icons, toggle and disabled row.
+    /// * A borderless `Menu` is an `NSPopUpButton` whose cell owns both behaviours — it highlighted
+    ///   with its own idea of a disabled title and hit-tested the *title rect*, not the square this
+    ///   control draws, so the corners took nothing and there was no hover at all.
+    /// * A plain `Button` fixed the corners but still resolved the press through a label content
+    ///   shape inside the list's scroll view: the ＋ "doesn't register the click" at the centre of
+    ///   its own square (0.1.709), and `onHover` could miss the exit it promises and stay bright
+    ///   with the pointer elsewhere (0.1.707).
+    ///
+    /// So the square is drawn here and hit-tested by `PointerButton`: an `NSView` that returns
+    /// itself from `hitTest`, which makes the whole 24 pt square — corners and centre alike — the
+    /// press's target, and whose own tracking area reports the pointer in both directions.
+    ///
+    /// **Nothing at rest but the glyph.** The fill and the hairline are what hover *adds*: a filled
+    /// square on a near-black chrome reads as a hover that never ends (owner, 0.1.708 — the hover
+    /// flag was already false; the resting fill was the fault). The bell beside it is flat at rest
+    /// for the same reason, and now the two agree.
     private var addMenu: some View {
-        Button {
-            presentAddMenu()
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: BarIconScale.of(11), weight: .semibold))
-                // The glyph brightens with the fill and the hairline: on a dark chrome a fill step
-                // alone is not a hover. It stays on the neutral ramp, so it reads as hover and not
-                // as selected — selected states in this app wear `controlActive` or the accent.
-                .foregroundStyle(isAddMenuHovered ? Tokens.textPrimary : Tokens.textSecondary)
-                .frame(width: BarIconScale.of(24), height: BarIconScale.of(24))
-                // At rest the square is an outline and nothing else: the fill is what hover
-                // *adds*, so a filled square sitting on a near-black chrome reads as a hover
-                // that never ends (owner, 0.1.708 — the flag was already false; the rest fill
-                // was the fault). The hairline keeps it visible as the row's one verb without
-                // wearing the hover look, and the bell beside it stays flat for the same reason.
-                .background(
-                    RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
-                        .fill(isAddMenuHovered ? Tokens.controlHover : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
-                        .strokeBorder(isAddMenuHovered ? Tokens.borderStrong : Tokens.border, lineWidth: 1)
-                )
-                // The drawn square *is* the target, corners included: a hand aiming at the glyph
-                // lands on a corner often enough that a circle here loses real clicks.
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The hover is AppKit's own pointer tracking, not SwiftUI's `onHover`.
-        //
-        // `onHover` sets `true` on enter and only clears on the *exit* it is supposed to deliver;
-        // inside the list's scroll view that exit can be missed — reported by the owner as the ＋
-        // staying bright with the pointer nowhere near it (0.1.707). `HoverReporter` installs an
-        // `NSTrackingArea` on this control's own box and reports both directions, and refuses
-        // clicks, so the whole square is still the button's. On a plain `Button` — unlike the
-        // `Menu` cell this used to wrap — the tracking area receives the pointer.
-        .background(HoverReporter { isAddMenuHovered = $0 })
-        // A window that opens with the pointer already here, or a sidebar rebuilt under it, must
-        // not start bright: hover is something the pointer does, not something the view remembers.
-        .onAppear { isAddMenuHovered = false }
-        // A menu opens in its own window with its own event loop, and the pointer leaves this
-        // button the moment it does; both edges mean the pointer is not on the button, so both put
-        // it back to rest rather than leaving the ＋ bright behind its own menu.
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
-            isAddMenuHovered = false
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
-            isAddMenuHovered = false
-        }
-        .help("Add a bot, start a group chat, manage the list")
-        .accessibilityLabel("Bot list menu")
+        Image(systemName: "plus")
+            .font(.system(size: BarIconScale.of(11), weight: .semibold))
+            // The glyph brightens with the fill: on a dark chrome a fill step alone is not a hover.
+            // It stays on the neutral ramp, so it reads as hover and not as selected — selected
+            // states in this app wear `controlActive` or the accent.
+            .foregroundStyle(isAddMenuHovered ? Tokens.textPrimary : Tokens.textSecondary)
+            .frame(width: BarIconScale.of(24), height: BarIconScale.of(24))
+            .background(
+                RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
+                    .fill(isAddMenuHovered ? Tokens.controlHover : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BarIconScale.of(7), style: .continuous)
+                    .strokeBorder(isAddMenuHovered ? Tokens.borderStrong : Color.clear, lineWidth: 1)
+            )
+            .overlay(
+                PointerButton(label: "Bot list menu",
+                              tooltip: "Add a bot, start a group chat, manage the list",
+                              onHover: { isAddMenuHovered = $0 },
+                              onPress: { presentAddMenu() })
+            )
+            // A window that opens with the pointer already here, or a sidebar rebuilt under it,
+            // must not start bright: hover is something the pointer does, not something the view
+            // remembers.
+            .onAppear { isAddMenuHovered = false }
     }
 
     /// The top of the list's dissolve: transparent at the header's edge, solid 26 pt down.
