@@ -22,14 +22,14 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.1.711",
-          "buildVersion": "711",
-          "date": "2026-12-06T15:24:55Z",
-          "localizedDescription": "The open conversation follows the bot into the session its newest message landed in, so a reply no longer waits for a bot switch. The sidebar + is a flat drawn square with an AppKit click box.",
-          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.711/Hermey-0.1.711-b711.ipa",
-          "size": 6744887,
+          "version": "0.1.712",
+          "buildVersion": "712",
+          "date": "2026-12-06T16:30:38Z",
+          "localizedDescription": "Source separation: this tree names Hermey only, and a guard keeps it that way. The shared card theme is neutral. No behaviour change.",
+          "downloadURL": "https://github.com/macblizzard/hermey/releases/download/v0.1.712/Hermey-0.1.712-b712.ipa",
+          "size": 6744911,
           "minOSVersion": "17.0",
-          "sha256": "ce7c5a023ffa3337c080aeaa00dee1cbd82992c56d48d96ec93042708ca47d3a"
+          "sha256": "34c8d81e65ecc58f16f451a681c9c6eb915989f874e27cde9a6676e1ab5331cf"
         }
       ],
       "appPermissions": {
@@ -43,10 +43,10 @@
   ],
   "news": [
     {
-      "title": "Hermes 0.1.711 (711)",
-      "identifier": "hermes-0.1.711-711",
-      "caption": "The open conversation follows the bot into the session its newest message landed in, so a reply no longer waits for a bot switch. The sidebar + is a flat drawn square with an AppKit click box.",
-      "date": "2026-12-06T15:24:55Z",
+      "title": "Hermes 0.1.712 (712)",
+      "identifier": "hermes-0.1.712-712",
+      "caption": "Source separation: this tree names Hermey only, and a guard keeps it that way. The shared card theme is neutral. No behaviour change.",
+      "date": "2026-12-06T16:30:38Z",
       "tintColor": "#9A9AA0"
     }
   ],
