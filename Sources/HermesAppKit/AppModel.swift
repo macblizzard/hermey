@@ -1544,6 +1544,16 @@ public final class AppModel: ObservableObject {
     /// conversation, so the open chat was the one place that stayed behind while the row and the
     /// banner moved on (reported 2026-11-16). The refresh is in place: it neither clears the pane nor
     /// drops the pages already loaded, and `adoptResume` merges.
+    ///
+    /// The stamp is the **bot's**, not the conversation's, so a newer one does not mean the pane's
+    /// conversation is the one that moved. A bot's conversation *can* move: a compaction rotates the
+    /// Bot Chat's id, a routine run, another device or a bot-to-bot turn opens a fresh session, and
+    /// every message written afterwards belongs to a session this pane is not showing. Reading the id
+    /// on screen still succeeds — it is a real, older conversation — so the pane re-read it, stayed
+    /// one conversation behind the row, and recovered only when the reader switched bots and the open
+    /// path re-resolved the bot's conversation from scratch. So the roster is asked which
+    /// conversation the bot owns now, and the pane follows it (`followMovedConversation`) instead of
+    /// being re-read in place.
     private func reconcileOpenChatWithHost() async {
         // The transport first: a refresh woken while the socket is down can only fail, and the
         // failure is a line in the log for a fault already recorded. See `transportIsUp`.
@@ -1552,9 +1562,28 @@ public final class AppModel: ObservableObject {
               !isStreaming, !sending, !isCompressing,
               !draftSessionIDs.contains(sid),
               latestHostStamp(for: bot) > (transcriptHostStamp[bot] ?? .distantPast) else { return }
+        // A conversation the owner opened by hand is a deliberate detour from the bot's endless
+        // chat: the message that landed in the endless one must not pull the pane away from the
+        // thread they chose to read. Compared by identity, so a stale entry is inert.
+        if handPickedSession[bot] != sid, let current = await newestExistingConversation(for: bot),
+           !sameConversation(current, sid) {
+            // Re-read after the await: the reader may have moved on, and the roster's answer belongs
+            // to the conversation that was on screen when it was asked.
+            guard selectedBotID == bot, selectedSessionID == sid else { return }
+            ClientLog.note("sweep saw a newer host message for \(bot) in \(current), not the "
+                           + "\(sid) on screen: following it", level: .info, category: "session")
+            await followMovedConversation(insteadOf: sid)
+            return
+        }
         ClientLog.note("sweep saw a newer host message for \(bot): re-reading the open chat",
                        level: .info, category: "cache")
-        await refreshTranscript(sid)
+        let read = await refreshTranscript(sid)
+        // `refreshTranscript` settles the stamp only when the pane holds the host's newest message.
+        // Here the host has just confirmed that this *is* the bot's conversation, so the bot-level
+        // stamp is this conversation's stamp and claiming it is honest — and necessary: a thread
+        // whose last row is a tool card never matches the list's preview line, and without this the
+        // next sweep would ask again, and again, for ever.
+        if read { transcriptHostStamp[bot] = latestHostStamp(for: bot) }
     }
 
     /// Retry a dropped connection without losing the open session.
@@ -2275,14 +2304,42 @@ public final class AppModel: ObservableObject {
         entries.last { $0.role != .reasoning }.flatMap { previewLine($0.text) }
     }
 
+    /// Whether two session ids name the same conversation.
+    ///
+    /// The host mints a **runtime** id per attach and keeps a durable one per conversation, and
+    /// `sessionAliases` is the only thing that joins them. Comparing the raw ids read a runtime id
+    /// and its own durable id as two different conversations, which would have the pane follow a
+    /// move that never happened.
+    private func sameConversation(_ a: SessionID?, _ b: SessionID?) -> Bool {
+        guard let a, let b else { return false }
+        if a == b { return true }
+        return (sessionAliases[a] ?? a) == (sessionAliases[b] ?? b)
+            || sessionAliases[a] == b || sessionAliases[b] == a
+    }
+
     /// The transcript on screen now contains the host's newest message for this bot.
     ///
     /// Two effects, because both follow from the same fact: the cache/host stamp is advanced, and
     /// the bot's badge is cleared. A badge the thread cannot clear is a defect, not a cosmetic
     /// issue — the owner's screenshot was cody's window open on an unread of 1.
+    ///
+    /// The stamp is the host's newest message for the **bot**, wherever that message lives, and the
+    /// pane may be holding a different conversation: a bot's conversation moves (a compaction
+    /// rotates the Bot Chat's id, a routine run, another device or a bot-to-bot turn opens a fresh
+    /// one). Recording the new conversation's stamp against the old conversation's rows told the
+    /// sweep's re-read guard the open chat was current when it was one conversation behind — so no
+    /// sweep asked again, and only switching bots (which re-resolves the bot's conversation) put the
+    /// reply on screen. The pane holds the newest message or the stamp stays where the last earned
+    /// read left it, which is what keeps `reconcileOpenChatWithHost` asking.
     private func markTranscriptCurrent() {
         guard let bot = selectedBotID else { return }
-        transcriptHostStamp[bot] = latestHostStamp(for: bot)
+        if let line = botPreviews[bot], !holdsNewestLine(line, for: bot) {
+            ClientLog.note("\(bot)'s pane does not hold the host's newest message yet "
+                           + "(“\(line.prefix(40))”); the sweep will keep looking",
+                           level: .info, category: "cache")
+        } else {
+            transcriptHostStamp[bot] = latestHostStamp(for: bot)
+        }
         clearUnread(bot)
     }
 
@@ -3467,6 +3524,18 @@ public final class AppModel: ObservableObject {
     /// conversation picked by hand has to be recorded here or it is overruled a moment later.
     private var pinnedSessionPicks: [String: SessionID] = [:]
 
+    /// The conversation the owner last opened by hand from All Sessions, per bot.
+    ///
+    /// A hand pick is a deliberate detour from the bot's endless chat, and the pick itself is
+    /// consumed by the next open (see `pinnedSessionPicks`), so nothing was left to tell an open,
+    /// idle pane "this is not the bot's own conversation, leave it alone". Without that,
+    /// `reconcileOpenChatWithHost` would answer the first message written to the endless chat by
+    /// pulling the reader out of the thread they chose — turning a one-off pick into a jump.
+    ///
+    /// Only ever compared for equality with the conversation on screen, so an entry for a bot whose
+    /// pane has since moved elsewhere is inert; nothing has to clear it.
+    private var handPickedSession: [String: SessionID] = [:]
+
     /// Open a session the user picked by hand (the All Sessions sheet) and make the pick stick.
     ///
     /// The bot is switched first because the sheet's rows are scoped to the selected bot and the
@@ -3481,6 +3550,7 @@ public final class AppModel: ObservableObject {
             await loadModelLabel()
         }
         pinnedSessionPicks[botID] = id
+        handPickedSession[botID] = id
         if selectedSessionID != id { await select(id) }
     }
 
