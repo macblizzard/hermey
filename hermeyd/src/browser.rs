@@ -47,6 +47,18 @@ fn bad(status: StatusCode, msg: impl Into<String>) -> Fail {
 /// A fill must be quick: a human is watching the page, and the card is counting down its own TTL.
 const FILL_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The browser channel's port, published on `/v1/health` so the shipped extension can find a host
+/// that moved it. Set once at startup; 8790 is the documented default.
+static BROWSER_PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+
+pub fn set_browser_port(port: u16) {
+    let _ = BROWSER_PORT.set(port);
+}
+
+pub fn browser_port() -> u16 {
+    BROWSER_PORT.get().copied().unwrap_or(8790)
+}
+
 /// One connected browser tab-set, by its own id.
 struct Browser {
     label: String,
@@ -107,7 +119,7 @@ impl Registry {
     ///
     /// Every, not the first: a browser that died without a clean close leaves its registration
     /// behind, and asking only that one made a plainly-connected browser look absent.
-    async fn command(&self, payload: Value) -> Option<Value> {
+    pub async fn command(&self, payload: Value) -> Option<Value> {
         let call_id = crate::auth::random_token(9);
         let mut frame = payload.clone();
         frame["id"] = json!(call_id.clone());

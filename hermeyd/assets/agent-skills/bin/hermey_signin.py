@@ -108,6 +108,65 @@ def _call(bridge: str, method: str, path: str, body: dict | None = None,
         raise
 
 
+def _detail(exc) -> str:
+    """The service's own sentence for a refusal. Never a value: the host puts its reason in `detail`."""
+    try:
+        return str(json.loads(exc.read() or b"{}").get("detail") or "")
+    except Exception:
+        return ""
+
+
+def _host_fill(bridge: str, card_id: str, names: list[str] | None = None) -> str:
+    """Ask the **host** to type a card's answer into the page in front of the extension.
+
+    The value never enters this process: `/fill` reads the answer the host is holding and puts it in
+    the frame itself. A reply says how many fields it set and which are still due — a page with no
+    password box yet reports zero instead of pretending, and the card stays answerable so the caller
+    can click the sign-in method and ask again.
+    """
+    try:
+        reply = _call(bridge, "POST", f"/v1/credentials/cards/{card_id}/fill",
+                      {"fields": names or []})
+    except urllib.error.HTTPError as exc:
+        return f"not filled — {_detail(exc) or f'HTTP {exc.code}'}"
+    filled = int(reply.get("filled") or 0)
+    left = reply.get("remaining") or []
+    if filled <= 0:
+        return "not filled — the page had no field for it"
+    if left:
+        return f"filled {filled} field(s); still to fill: {', '.join(left)}"
+    return f"filled {filled} field(s)"
+
+
+def _collect(bridge: str, card_id: str, attempts: int = 3) -> tuple[list, int, str]:
+    """Spend a card: the host types what is left and reports a count.
+
+    **No value comes back.** `consume` answers `{ok, filled}` — and `{stored: [...]}` for a vault card
+    — so there is nothing here to print, log or keep. A 409 deliberately leaves the card answerable:
+    the extension may be asleep (worth a retry) or the page may have no field yet (the caller must
+    click the sign-in method first), and neither should cost the owner their answer.
+    """
+    why = "not filled — the host never answered"
+    for attempt in range(attempts):
+        try:
+            out = _call(bridge, "POST", f"/v1/credentials/cards/{card_id}/consume", {})
+        except urllib.error.HTTPError as exc:
+            detail = _detail(exc)
+            why = f"not filled — {detail or f'HTTP {exc.code}'}"
+            if exc.code == 409 and attempt + 1 < attempts and "no browser" in detail:
+                time.sleep(5)
+                continue
+            return [], 0, why
+        stored = out.get("stored") or []
+        if stored:
+            return stored, 0, ""
+        filled = int(out.get("filled") or 0)
+        if filled > 0:
+            return [], filled, f"filled {filled} field(s) on the page"
+        return [], 0, "not filled — nothing was typed"
+    return [], 0, why
+
+
 def ask(bridge: str, channel: str, kind: str, site: str, fields: list[str], options: list[str],
         note: str, store: bool = False, save_as: str | None = None) -> int:
     body = {"kind": kind, "site": site, "fields": fields, "options": options, "note": note}
@@ -148,24 +207,16 @@ def ask(bridge: str, channel: str, kind: str, site: str, fields: list[str], opti
             print("not filled — the owner did not answer in time")
             return 0
         if state == "answered":
-            try:
-                outcome = _call(bridge, "POST", f"/v1/credentials/cards/{card_id}/consume", {})
-            except urllib.error.HTTPError as exc:
-                print(f"not filled — HTTP {exc.code}")
-                return 0
-            # A stored answer never comes back as a value: the host wrote it into its vault when the
-            # owner submitted, and the name is the whole acknowledgement. Print the name — it is the
-            # handle this bot keeps, and it is not a secret.
-            stored = outcome.get("stored") or []
+            # One call, and the page has the value: the host does the typing. What comes back is a
+            # count — a stored card's names, or how many fields really took the value.
+            stored, filled, why = _collect(bridge, card_id)
             if stored:
+                # A stored answer never comes back as a value: the host wrote it into its vault when
+                # the owner submitted, and the name is the whole acknowledgement. It is not a secret.
                 print("stored " + ", ".join(f"{row.get('field')} as {row.get('name')}"
                                             for row in stored))
                 return 0
-            # `consume` hands the answer over exactly once and keeps nothing; the fill is ours to do.
-            # The old code read an `ok` this route never returns, so every answered card ended in
-            # "not filled" — that, not a stale page, is why the value never appeared.
-            values = outcome.get("values") or {}
-            print(_deliver(channel, values, fields or list(values), site))
+            print(why)
             return 0
     print("not filled — the owner did not answer in time")
     return 0
@@ -721,6 +772,22 @@ def _ensure_form(bridge: str, url: str, page: dict) -> dict:
     return page
 
 
+def _choose_method(bridge: str, page: dict) -> bool:
+    """Click the sign-in method a page hides its fields behind ("Continue with email").
+
+    No value is involved: the extension's `choice` field clicks the visible control whose text
+    matches, which is why this can run before a card is even answered. Returns True when it clicked
+    something, so the caller re-probes instead of reporting "the page had no field".
+    """
+    labels = " ".join(str(b) for b in (page.get("buttons") or [])).lower()
+    for wanted in ("continue with email", "sign in with email", "use email",
+                   "continue with password", "email", "password"):
+        if wanted in labels:
+            if _acted(bridge, {"type": "fill", "fields": [{"name": "choice", "value": wanted}]}):
+                return True
+    return False
+
+
 def _advance(bridge: str) -> str:
     """Advance the form: its own submit control, not a label we guessed at."""
     page = _probe(bridge)
@@ -854,29 +921,38 @@ def cmd_login(bridge: str, browser: str, url: str, site: str, fields: list[str],
         print("not filled — the owner did not answer")
         return 0
 
-    # Consume once: the route hands the answer over a single time. Reading it per step — which is what
-    # this did — meant every step after the first asked a spent card for its values and filled nothing.
-    values = (_call(bridge, "POST", f"/v1/credentials/cards/{card_id}/consume", {})
-              .get("values") or {})
+    # No values here: the host types them. `_host_fill` names the fields to fill and the host reads
+    # the answer it is holding, so this process never has the password and the card stays answerable
+    # until the last step actually lands.
+    identity = next((f for f in wanted
+                     if f not in ("password", "one-time code", "otp", "code")), None)
 
     steps = 0
     used: list[str] = []
     while steps < 6:
         steps += 1
         page = _probe(browser)
+        if not page.get("passwordFields") and not (page.get("usernameFields") or page.get("textFields")):
+            # opencode.ai's console offers "Continue with Google / GitHub / email" and no field at all
+            # until one is clicked. That is the extension's `choice` field: it clicks the control whose
+            # text matches, so no secret is involved and a missing one is a click, not a card.
+            if _choose_method(browser, page):
+                page = _probe(browser)
         if page.get("passwordFields") and "password" in wanted and "password" not in used:
             _await_browser(browser)
             page = _ensure_form(browser, url, _probe(browser))
-            print(f"  {_deliver(browser, values, ['password'], site)}", file=sys.stderr)
+            print(f"  {_host_fill(bridge, card_id, ['password'])}", file=sys.stderr)
             used.append("password")
-        elif (page.get("usernameFields") or page.get("textFields")) and "username" in wanted \
-                and "username" not in used:
+        elif (page.get("usernameFields") or page.get("textFields")) and identity \
+                and identity not in used:
             _await_browser(browser)
             page = _ensure_form(browser, url, _probe(browser))
-            print(f"  {_deliver(browser, values, ['username'], site)}", file=sys.stderr)
-            used.append("username")
+            print(f"  {_host_fill(bridge, card_id, [identity])}", file=sys.stderr)
+            used.append(identity)
         elif page.get("otpBoxes"):
             if otp:
+                # A code the caller handed us is not the owner's answer to a card, so it is typed
+                # from here. It is the one value this process ever holds, and only when asked to.
                 _deliver(browser, {"one-time code": otp}, ["one-time code"], site)
             else:
                 code_card = _call(bridge, "POST", "/v1/credentials/cards",
@@ -887,9 +963,9 @@ def cmd_login(bridge: str, browser: str, url: str, site: str, fields: list[str],
                     if _call(bridge, "GET", f"/v1/credentials/cards/{code_id}").get("state") == "answered":
                         break
                     time.sleep(POLL_SECONDS)
-                code = _call(bridge, "POST", f"/v1/credentials/cards/{code_id}/consume",
-                             {}).get("values") or {}
-                _deliver(browser, code, ["one-time code"], site)
+                # The host types the code too: same route, same count, no value back.
+                print(f"  {_host_fill(bridge, code_id, ['one-time code'])}", file=sys.stderr)
+                _collect(bridge, code_id)
         label = _advance(browser)
         time.sleep(3)
         after = _probe(browser)
@@ -897,6 +973,12 @@ def cmd_login(bridge: str, browser: str, url: str, site: str, fields: list[str],
             break
         if "login" not in (after.get("url") or "") and "auth" not in (after.get("url") or ""):
             break
+
+    # Spend the answer now that the page has it: this fills anything still due and drops the value on
+    # the host. The count is the whole reply — there is nothing to print that could be a secret.
+    _stored, filled, why = _collect(bridge, card_id)
+    if filled == 0 and why:
+        print(f"  {why}", file=sys.stderr)
 
     end = _probe(browser)
     still_login = any(mark in (end.get("url") or "") for mark in ("/login", "authn", "signin"))

@@ -7,6 +7,38 @@ Each release's section may carry both its release notes and the per-change entri
 recorded as the work landed; entries before 0.1.610 were given their version headings
 from the repository's history and the published release pages.
 
+## [0.1.707] — 2026-12-06
+
+### Fixed
+
+- **A sign-in card never hands the password to the bot.** `consume` used to answer with the filled
+  values so the bot could type them into the page, and a real password reached an agent's tool log on
+  the way. The host types now: the answer lives in `hermeyd`'s memory from the moment the owner submits
+  it, and every step answers with a count. There is no route left that returns a value.
+- **A page that reveals its fields one at a time can be driven.** A card's answer can be typed in
+  pieces — `/fill` for whichever field the page is showing, `/consume` for the rest — so *Continue with
+  email* followed by a password box works without the bot ever holding either. A page whose sign-in
+  fields sit behind a click is opened with the extension's `choice` step first.
+- **A fill that touches nothing is a failure, and it costs nothing.** The extension reports how many
+  fields it really set; zero is an error, and the card stays answerable so the owner is not asked
+  twice because a page had no box yet.
+- **The sign-in extension dials the right port.** It shipped pointing at the retired Python bridge's
+  8787, so it never registered, `/v1/browser/targets` stayed empty and every card failed with "no
+  browser connected". It dials `hermeyd`'s browser channel (8790) and, if a host moved that port, reads
+  the real one from `/v1/health` instead of failing.
+- **Loading the extension is part of the install.** `setup/install.sh` writes it to
+  `<prefix>/share/hermey-sign-in-extension` from the release asset and prints the two clicks that load
+  it. Chrome cannot load an unpacked extension without that confirmation, so the installer names it
+  rather than pretending to have done it.
+- **The extension stays connected during a login.** The MV3 worker parks when idle and takes its socket
+  with it; a ping every 20 seconds while it is awake keeps a live login from seeing that gap, and
+  `consume` waits up to eight seconds for a registration before giving up without spending the card.
+
+### Changed (hermeyd)
+
+- `hermeyd` **0.8.29**: the host-side fill, the `/fill` route, the truthful fill count, and the browser
+  port published on `/v1/health`.
+
 ## [0.1.706] — 2026-12-06
 
 ### Changed

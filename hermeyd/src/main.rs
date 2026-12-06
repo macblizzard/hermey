@@ -246,6 +246,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         std::process::exit(1);
     }
+    // Published on `/v1/health` so the extension can find a host that moved it.
+    crate::browser::set_browser_port(browser_port);
     let bind = std::env::var("HERMEYD_BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
     if bind != "127.0.0.1" && bind != "::1" && bind != "localhost" {
         eprintln!("hermeyd refuses to bind {bind}: loopback only. Expose it with `tailscale serve`.");
@@ -594,6 +596,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/v1/credentials/cards/{card_id}", get(credentials::get_card))
         .route("/v1/credentials/cards/{card_id}/answer", post(credentials::answer_card))
         .route("/v1/credentials/cards/{card_id}/cancel", post(credentials::cancel_card))
+        .route("/v1/credentials/cards/{card_id}/fill", post(credentials::fill_card))
         .route("/v1/credentials/cards/{card_id}/consume", post(credentials::consume_card))
         // The vault's face to the owner: names and labels, never a value. Adding is still the
         // `store` card above; an edit (PATCH) can only change an item that already exists — its name,

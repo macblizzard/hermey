@@ -94,6 +94,7 @@ pub const EVENTS: &[&str] = &[
     "credentials.requested",
     "credentials.answered",
     "credentials.stored",
+    "credentials.filled",
     "credentials.consumed",
     "credentials.cancelled",
     "browser.connected",

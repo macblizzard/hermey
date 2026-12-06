@@ -414,6 +414,54 @@ install_plugin() {
     note "plugin: $plugins/$PLUGIN"
 }
 
+# ---------------------------------------------------------------- sign-in extension
+# The browser half of a login card. Without it a card cannot be filled at all: the host holds the
+# answer and types it through this extension's loopback socket, and a missing one is the
+# "no browser connected" the owner used to meet mid-login. It is written here, at a stable path,
+# so loading it is two clicks rather than "find the checkout". Chrome cannot load an unpacked
+# extension without that confirmation — no installer can do it — so this says exactly what to click.
+install_extension() {
+    dest="$PREFIX/share/hermey-sign-in-extension"
+    if [ "$FROM_SOURCE" = 1 ]; then
+        src_ext="$SRC/browser-extension"
+        [ -d "$src_ext" ] || fail "the source tree has no $src_ext" \
+            "the extension belongs in browser-extension/; restore it from the repository."
+        mkdir -p "$PREFIX/share" || fail "cannot create $PREFIX/share" \
+            "check that $PREFIX is writable by root."
+        rm -rf "${dest:?}"
+        cp -R "$src_ext" "$dest" || fail "cannot copy the extension into $dest" \
+            "check free space and permissions on $PREFIX/share."
+    else
+        asset="hermey-sign-in-extension.tar.gz"
+        # A subshell on purpose: `fetch` reports a missing asset by failing, and a host on an older
+        # release has no such asset. That must warn, not abort an install that is otherwise fine.
+        if ! ( fetch "$BASE/$asset" "$TMP/$asset" ) >/dev/null 2>&1; then
+            warn "this release has no $asset, so the sign-in extension was not installed"
+            note "a card can still be asked, but nothing can fill it until the extension is loaded"
+            note "from https://github.com/$REPO/tree/main/browser-extension"
+            return 0
+        fi
+        verify_checksum "$TMP/$asset" "$TMP/SHA256SUMS" "$asset"
+        if tar -tzf "$TMP/$asset" 2>/dev/null | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            fail "$asset contains absolute or parent paths; refusing to extract it" \
+                "this release is malformed — do not install it. Report it at" \
+                "https://github.com/$REPO/issues"
+        fi
+        mkdir -p "$PREFIX/share" || fail "cannot create $PREFIX/share" \
+            "check that $PREFIX is writable by root."
+        rm -rf "${dest:?}"
+        mkdir -p "$dest"
+        tar -xzf "$TMP/$asset" -C "$dest" || fail "cannot extract $asset into $dest" \
+            "check free space on $PREFIX/share."
+    fi
+    [ -f "$dest/manifest.json" ] || fail "the extension did not land at $dest/manifest.json" \
+        "the release asset is malformed; cards will answer \"no browser connected\"."
+    chmod -R a+rX "$dest" 2>/dev/null || true
+    note "sign-in extension: $dest"
+    note "load it once per browser: chrome://extensions → Developer mode → Load unpacked → $dest"
+    note "it dials $BROWSER_PORT and asks /v1/health if the host moved that port"
+}
+
 # ---------------------------------------------------------------- configuration
 write_env() {
     engine_token="$ENGINE_HOME/../engine.token"
@@ -912,6 +960,7 @@ main() {
         download_binary
     fi
     install_plugin
+    install_extension
     write_env
     install_unit
     start_service

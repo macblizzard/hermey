@@ -6,10 +6,21 @@
 //
 // Connection: loopback WebSocket to the bridge. No native-messaging host, so there is nothing to install
 // per browser and no second credential to leak. If the bridge is down the worker retries with backoff.
+//
+// The port is **hermeyd's browser channel** — its own listener, `HERMEYD_BROWSER_PORT`, 8790 by
+// default — not the service port (8788) and not the retired Python bridge's 8787. Dialling the wrong
+// one registers nothing: `/v1/browser/targets` stays empty and every card fails with "no browser
+// connected". The installer writes the host's real port into `chrome.storage.local.browserPort`.
 
-const BRIDGE_URL = "ws://127.0.0.1:8787/v1/browser/ws";
+const DEFAULT_BROWSER_PORT = 8790;
+let browserPort = DEFAULT_BROWSER_PORT;
+const bridgeUrl = () => `ws://127.0.0.1:${browserPort}/v1/browser/ws`;
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 30000;
+// While the worker is awake, a ping every 20 s: MV3 parks an idle worker and that drops the socket
+// mid-login. The alarm below wakes it again, but the minimum repeating period there is a minute, so
+// this is what keeps a live login from ever seeing the gap.
+const KEEPALIVE_MS = 20000;
 
 let socket = null;
 let retryMs = RETRY_MIN_MS;
@@ -29,16 +40,26 @@ function fillFields(fields) {
     el.dispatchEvent(new Event("change", { bubbles: true }));
     el.focus();
   };
+  const OTP =
+    "input[autocomplete*=one-time-code i], input[name*=otp i], input[name*=code i]," +
+    " input[id*=otp i], input[id*=token i]";
   const pickers = {
     password: "input[type=password]",
     username:
       "input[type=text], input[type=email], input[name*=user i], input[name*=email i]," +
       " input[id*=user i], input[id*=email i]",
-    "one-time code":
-      "input[autocomplete*=one-time-code i], input[name*=otp i], input[name*=code i]," +
-      " input[id*=otp i], input[id*=token i]",
+    // A card may name its fields `email` (opencode.ai asks for one), and the password picker is the
+    // wrong place for it: it typed an address into nothing and the login looked half-done.
+    email:
+      "input[type=email], input[autocomplete*=email i], input[name*=email i]," +
+      " input[id*=email i], input[type=text]",
+    "one-time code": OTP,
+    // Same boxes, under the names a bot reaches for.
+    otp: OTP,
+    code: OTP,
+    totp: OTP,
   };
-  let touched = 0;
+  const typed = [];
   for (const field of fields) {
     if (!field || !field.name || !field.value) continue;
     if (field.name === "choice") {
@@ -51,7 +72,7 @@ function fillFields(fields) {
       );
       if (match) {
         match.click();
-        touched += 1;
+        typed.push(field.name);
       }
       continue;
     }
@@ -69,7 +90,7 @@ function fillFields(fields) {
         boxes.forEach((box, index) => {
           if (perBox[index] !== undefined) setValue(box, perBox[index]);
         });
-        touched += 1;
+        typed.push(field.name);
         continue;
       }
     }
@@ -77,10 +98,12 @@ function fillFields(fields) {
     const el = Array.from(document.querySelectorAll(selector)).filter(visible)[0];
     if (el) {
       setValue(el, field.value);
-      touched += 1;
+      typed.push(field.name);
     }
   }
-  return touched > 0;
+  // A count and the names it set, never a value: the host reports what actually landed, so a page
+  // with no matching field is a failure instead of a success that looks like one.
+  return { filled: typed.length, set: typed };
 }
 
 
@@ -178,13 +201,16 @@ function clickButton(match) {
 
 async function applyFill(fields) {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab || tab.id === undefined) return false;
+  if (!tab || tab.id === undefined) return { ok: false, filled: 0, set: [] };
   const [result] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: fillFields,
     args: [fields],
   });
-  return Boolean(result && result.result);
+  const out = (result && result.result) || { filled: 0, set: [] };
+  // `filled` is the number of fields that really took a value. Zero is a failure the caller must see:
+  // it is the difference between "the password is in the box" and "this page has no password box yet".
+  return { ok: out.filled > 0, filled: out.filled, set: out.set || [] };
 }
 
 function send(payload) {
@@ -196,7 +222,7 @@ function connect() {
     return;
   }
   try {
-    socket = new WebSocket(BRIDGE_URL);
+    socket = new WebSocket(bridgeUrl());
   } catch (err) {
     scheduleRetry();
     return;
@@ -224,7 +250,8 @@ function connect() {
     let reply = { ok: false };
     try {
       if (message.type === "fill") {
-        reply = { ok: await applyFill(message.fields || []) };
+        const out = await applyFill(message.fields || []);
+        reply = { ok: out.ok, filled: out.filled, set: out.set };
       } else if (message.type === "probe") {
         const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
         const [out] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: probePage });
@@ -258,12 +285,35 @@ function connect() {
   };
   socket.onclose = () => {
     chrome.storage.local.set({ connected: false });
+    discoverPort();
     scheduleRetry();
   };
   socket.onerror = () => {
     lastError = "bridge unreachable";
     chrome.storage.local.set({ connected: false, lastError });
+    discoverPort();
   };
+}
+
+// A host that moved `HERMEYD_BROWSER_PORT` should not need a support ticket: the service port
+// publishes the real one on `/v1/health`. Asked once, and only after the default port was quiet.
+let portAsked = false;
+async function discoverPort() {
+  if (portAsked) return;
+  portAsked = true;
+  try {
+    const reply = await fetch("http://127.0.0.1:8788/v1/health", { cache: "no-store" });
+    const body = await reply.json();
+    const port = Number(body && body.browser_port);
+    if (Number.isInteger(port) && port > 0 && port !== browserPort) {
+      browserPort = port;
+      retryMs = RETRY_MIN_MS;
+      connect();
+    }
+  } catch (err) {
+    // hermeyd is not up at all; the retry loop already covers that, and the next attempt asks again.
+    portAsked = false;
+  }
 }
 
 function scheduleRetry() {
@@ -274,10 +324,22 @@ function scheduleRetry() {
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 // One minute is Chrome's minimum for a repeating alarm. Half a minute is silently refused, which left the
-  // worker with no way back after MV3 suspended it — the socket then dropped and stayed dropped until some
-  // other event happened to wake it.
-  chrome.alarms?.create?.("hermey-keepalive", { periodInMinutes: 1 });
+// worker with no way back after MV3 suspended it — the socket then dropped and stayed dropped until some
+// other event happened to wake it.
+chrome.alarms?.create?.("hermey-keepalive", { periodInMinutes: 1 });
 chrome.alarms?.onAlarm?.addListener((alarm) => {
   if (alarm.name === "hermey-keepalive") connect();
 });
-connect();
+// The host's real port wins over the built-in default. Read before the first connect so a host that
+// moved `HERMEYD_BROWSER_PORT` never gets a socket to a closed port.
+chrome.storage?.local?.get?.("browserPort", (stored) => {
+  const port = Number(stored && stored.browserPort);
+  if (Number.isInteger(port) && port > 0) browserPort = port;
+  connect();
+});
+// Keep the socket from looking idle while the worker is awake (see KEEPALIVE_MS).
+setInterval(() => {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    send({ type: "ping", id: `keepalive-${Date.now()}` });
+  }
+}, KEEPALIVE_MS);

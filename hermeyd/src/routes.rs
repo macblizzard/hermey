@@ -317,12 +317,22 @@ pub struct Health {
     pub status: &'static str,
     pub protocol_version: u32,
     pub ws: bool,
+    /// Where the browser channel is listening. Published because the shipped extension dials the
+    /// default first and asks here only when that port is quiet, so a host that moved
+    /// `HERMEYD_BROWSER_PORT` is self-correcting instead of a support ticket. The channel binds
+    /// loopback only, so the number is not a capability.
+    pub browser_port: u16,
 }
 
 pub async fn health() -> Json<Health> {
     // Unauthenticated: says only that the service is alive. No device count, no versions of anything
     // installed — that was a free fingerprint on the production bridge.
-    Json(Health { status: "ok", protocol_version: PROTOCOL_VERSION, ws: true })
+    Json(Health {
+        status: "ok",
+        protocol_version: PROTOCOL_VERSION,
+        ws: true,
+        browser_port: crate::browser::browser_port(),
+    })
 }
 
 fn is_loopback(addr: &SocketAddr) -> bool {

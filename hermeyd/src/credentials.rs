@@ -6,20 +6,27 @@
 //! GET  /v1/credentials/cards/{id}         → one card, still without its answer
 //! POST /v1/credentials/cards/{id}/answer   {values:{field:value}}
 //! POST /v1/credentials/cards/{id}/cancel
-//! POST /v1/credentials/cards/{id}/consume  → {values} once, or {stored:[{field,name}],ok} for `store`
+//! POST /v1/credentials/cards/{id}/fill     {fields:[name]} → {ok,filled,set,remaining} — typed by the host
+//! POST /v1/credentials/cards/{id}/consume  → {ok,filled} — or {stored:[{field,name}],ok} for `store`
 //! ```
 //!
 //! The rules that make this safe to expose:
 //!
-//! * A card's **answer is never returned while it is pending or answered** — only `consume` yields it,
-//!   once, to the caller that the bot side already is. The list endpoint carries no values at all.
+//! * **No route returns an answer, ever.** The value goes owner's app → this process → the page, and
+//!   the reply to every step is a count and a set of field *names*. `consume` used to hand the values
+//!   back to the bot so the bot could type them; that put a password in an agent's tool log, and the
+//!   host now does the typing itself through the extension socket (`browser::Registry`).
+//! * A card's answer is held **in memory** from `answer` until the last `consume`, never in the card
+//!   document (which is a file on disk). A restart loses it and the card has to be asked again.
+//! * A fill that touches no field is a failure that leaves the card **answerable**: a page showing
+//!   "Continue with Google / email" before any password box exists must not spend the owner's answer.
 //! * Cards expire (default 15 minutes). An expired card cannot be answered or consumed, so a forgotten
 //!   prompt does not sit in the database as a live secret forever.
 //! * Consuming marks the card `consumed` and keeps no answer, so a replay finds nothing.
-//! * Every step writes one audit record — `credentials.requested`/`answered`/`consumed`/`cancelled`
-//!   — carrying the site, the kind and the outcome. That is the whole record: the scalar-only
-//!   `audit::Event` has no field a value could travel in, so "what was typed" is not filtered out,
-//!   it has nowhere to go.
+//! * Every step writes one audit record — `credentials.requested`/`answered`/`filled`/`consumed`/
+//!   `cancelled` — carrying the site, the kind and the outcome. That is the whole record: the
+//!   scalar-only `audit::Event` has no field a value could travel in, so "what was typed" is not
+//!   filtered out, it has nowhere to go.
 //! * Usable cards are pruned a while after they are spent or expired, so the document cannot grow
 //!   without bound. The grace window keeps a just-consumed card readable, which is the difference
 //!   between a caller hearing "already used" and "no such card".
@@ -28,12 +35,12 @@
 //!   answer written to the host's secret store (`secrets.rs`, `0600`, beside `bridge.db`) at the moment
 //!   the owner submits. The card keeps the **name** it was saved under, never the value, and `consume`
 //!   acknowledges `{name, field}` — which is what lets a bot keep using a credential it has never seen.
-//!   A card without `store` is unchanged: its answer is handed over once and kept nowhere.
+//!   A card without `store` never enters the vault: its answer is typed into the page and dropped.
 //!
-//! Storage is the service's own SQLite `documents` table, one JSON document for the whole card set —
-//! the volume is a handful of pending prompts, and it needs no schema of its own. The database file is
-//! owner-only (0600), the same posture as the engine's credential file: values are stored only between
-//! `answer` and `consume`, then dropped. A `store` card puts nothing of the value in that table at all.
+//! Storage is the service's own SQLite `documents` table, one JSON document for the whole card set — a
+//! handful of pending prompts, no schema of its own. The one thing that document never holds is an
+//! answer: a `store` card's value went to the vault, and a fill card's value lives only in this
+//! process's memory (`answers`).
 
 use crate::routes::{require_device, AppState};
 use axum::extract::{Path, State};
@@ -41,7 +48,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
 type Fail = (StatusCode, Json<Value>);
 
@@ -84,6 +92,163 @@ fn save(st: &AppState, cards: Map<String, Value>) {
 
 fn expired(card: &Value) -> bool {
     card.get("expires_at").and_then(|e| e.as_f64()).unwrap_or(0.0) <= now()
+}
+
+/// Where a fill card's answer lives between `answer` and the last `consume`: **in this process's
+/// memory**, keyed by card id, and nowhere else.
+///
+/// It used to live in the card document, which is `bridge.db` — a file on disk. A password waiting
+/// for a human to finish a login has no business being one, and the whole point of the card is that
+/// the value never leaves the host's hands. A restart loses the answers, which the owner sees as a
+/// card that has to be asked again, not as a secret left behind somewhere.
+///
+/// Only a non-`store` card uses this: a `store` card went into the vault at `answer` time and never
+/// passes through here at all.
+/// One card's answer while it waits for the page: the value, and the moment the card stops being
+/// answerable. The expiry travels with the value so an entry that outlives its card is inert — it is
+/// checked on the way out, not on a sweep that some other store's card could get wrong.
+struct Held {
+    expires_at: f64,
+    values: Map<String, Value>,
+}
+
+fn answers() -> &'static Mutex<HashMap<String, Held>> {
+    static ANSWERS: OnceLock<Mutex<HashMap<String, Held>>> = OnceLock::new();
+    ANSWERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The answer still held for a card, or `None` once it is spent, cancelled or expired.
+fn held(card_id: &str) -> Option<Map<String, Value>> {
+    let mut answers = answers().lock().unwrap();
+    match answers.get(card_id) {
+        Some(entry) if entry.expires_at > now() => Some(entry.values.clone()),
+        Some(_) => {
+            // Past its card's TTL: drop it here rather than hand a secret out after the card it
+            // belonged to has stopped being answerable.
+            answers.remove(card_id);
+            None
+        }
+        None => None,
+    }
+}
+
+fn forget(card_id: &str) {
+    answers().lock().unwrap().remove(card_id);
+}
+
+/// Remember an answer against the card's own expiry, and keep the map bounded: only entries whose
+/// card is still live survive, so a bot that asks for cards and abandons them cannot grow it.
+fn remember(card_id: &str, expires_at: f64, values: Map<String, Value>) {
+    let mut answers = answers().lock().unwrap();
+    let cutoff = now();
+    answers.retain(|_, entry| entry.expires_at > cutoff);
+    answers.insert(
+        card_id.to_string(),
+        Held {
+            expires_at,
+            values,
+        },
+    );
+}
+
+/// How long a `consume` or a `fill` waits for the extension before giving up **without spending the
+/// card**. MV3 parks an idle worker and the alarm that wakes it is a minute, so no wait here can
+/// cover the worst case; the point is to ride out the gap while a human is still typing, and to
+/// leave the answer collectable afterwards instead of marking a card consumed that filled nothing.
+const BROWSER_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Wait for a page to be available to receive a fill.
+async fn await_browser(st: &AppState) -> bool {
+    let deadline = std::time::Instant::now() + BROWSER_WAIT;
+    loop {
+        if !st.browsers.list().is_empty() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
+/// The field names a card's answer can fill: its own `fields`, in the order the card asked.
+fn card_fields(card: &Value) -> Vec<String> {
+    card.get("fields")
+        .and_then(|f| f.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// What was already typed into a page for this card. Names only — a name is not a secret, and this
+/// is the one thing about a card's progress that is allowed to sit in the document.
+fn delivered(card: &Value) -> Vec<String> {
+    card.get("filled")
+        .and_then(|f| f.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// Type the named fields of a card's answer into the page in front of the extension.
+///
+/// The value goes host → extension → page. It is never in the reply, and it never leaves this
+/// process: that is the whole contract of a fill card, and the reason `consume` has nothing to hand
+/// back. Returns how many fields the page actually took and which ones they were.
+async fn fill_into_page(
+    st: &AppState,
+    values: &Map<String, Value>,
+    names: &[String],
+) -> Result<(usize, Vec<String>), Fail> {
+    let mut fields = Vec::new();
+    for name in names {
+        let Some(value) = values.get(name).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if value.is_empty() {
+            continue;
+        }
+        fields.push(json!({ "name": name, "value": value }));
+    }
+    if fields.is_empty() {
+        return Err(bad(
+            StatusCode::CONFLICT,
+            "there is nothing left in that answer to fill — ask again",
+        ));
+    }
+    if !await_browser(st).await {
+        // Not spent, and not a page problem: the extension is asleep. The skill retries the same
+        // card, which is why this is a 409 and not a consumed card with nothing typed.
+        return Err(bad(
+            StatusCode::CONFLICT,
+            "no browser is connected — the answer is still held; retry once the sign-in extension is up",
+        ));
+    }
+    let payload = json!({ "type": "fill", "fields": fields });
+    let Some(reply) = st.browsers.command(payload).await else {
+        return Err(bad(
+            StatusCode::CONFLICT,
+            "no browser answered the fill — the answer is still held; retry",
+        ));
+    };
+    // The extension reports what it set. A fill that touched nothing is a failure, not a success
+    // that looks like one: a page showing "Continue with Google / email" has no password box yet.
+    let ok = reply.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    let filled = reply.get("filled").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let set: Vec<String> = reply
+        .get("set")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_else(|| if ok { names.to_vec() } else { Vec::new() });
+    if !ok || filled == 0 {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "detail": "the page had no field to fill — nothing was typed; the answer is still held",
+                "filled": 0,
+                "wanted": names,
+            })),
+        ));
+    }
+    Ok((filled, set))
 }
 
 /// What the app may see: never `values`.
@@ -398,7 +563,15 @@ pub async fn answer_card(
         card["stored"] = json!(stored);
         card["values"] = Value::Null;
     } else {
-        card["values"] = Value::Object(values);
+        // The answer goes to this process's memory and nowhere else — never into the card document,
+        // which is a file on disk (`answers`). `values` is set to null on the card so an old host's
+        // document shape cannot keep it either.
+        let expires_at = card
+            .get("expires_at")
+            .and_then(Value::as_f64)
+            .unwrap_or_else(|| now() + DEFAULT_TTL_SECONDS);
+        remember(&card_id, expires_at, values);
+        card["values"] = Value::Null;
     }
     card["state"] = json!("answered");
     card["answered_at"] = json!(now());
@@ -427,12 +600,98 @@ pub async fn cancel_card(
     };
     card["state"] = json!("cancelled");
     card["values"] = Value::Null;
+    forget(&card_id);
     let record = card.clone();
     save(&st, cards);
     audit(&st, "credentials.cancelled", &device, &record, "cancelled");
     Ok(Json(json!({"id": card_id, "state": "cancelled"})))
 }
 
+/// What a card still has to type: its own fields, in the order it asked, minus what the page has
+/// already taken.
+fn remaining(card: &Value) -> Vec<String> {
+    let done = delivered(card);
+    card_fields(card)
+        .into_iter()
+        .filter(|name| !done.contains(name))
+        .collect()
+}
+
+#[derive(Deserialize)]
+pub struct FillCard {
+    #[serde(default)]
+    pub fields: Vec<String>,
+}
+
+/// `POST /v1/credentials/cards/{id}/fill` — type some (or all) of a held answer into the page.
+///
+/// A multi-step login needs this: a site that shows an email box first and a password box after the
+/// next click can be driven one step at a time while the value stays on the host. The reply is a
+/// count and the field names — there is no shape of this route that carries a value.
+pub async fn fill_card(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(card_id): Path<String>,
+    Json(body): Json<FillCard>,
+) -> Result<Json<Value>, Fail> {
+    let device = require_device(&st, &headers)?;
+    let mut cards = load(&st);
+    let Some(card) = cards.get_mut(&card_id) else {
+        return Err(bad(StatusCode::NOT_FOUND, "no such card"));
+    };
+    match card.get("state").and_then(|s| s.as_str()) {
+        Some("answered") => {}
+        Some("consumed") => return Err(bad(StatusCode::CONFLICT, "that answer was already collected")),
+        _ => return Err(bad(StatusCode::CONFLICT, "nothing to fill yet")),
+    }
+    if expired(card) {
+        forget(&card_id);
+        return Err(bad(StatusCode::GONE, "that request has expired"));
+    }
+    let Some(values) = held(&card_id) else {
+        return Err(bad(StatusCode::CONFLICT, "that answer is no longer held — ask again"));
+    };
+    let done_before = delivered(card);
+    // Named fields, or whatever is left: a caller that names nothing means "everything still due".
+    let wanted = if body.fields.is_empty() {
+        remaining(card)
+    } else {
+        body.fields
+    };
+    let names: Vec<String> = wanted
+        .into_iter()
+        .filter(|n| values.contains_key(n) && !done_before.contains(n))
+        .collect();
+    if names.is_empty() {
+        return Err(bad(StatusCode::CONFLICT, "there is nothing left in that answer to fill"));
+    }
+    let (filled, set) = fill_into_page(&st, &values, &names).await?;
+    let mut done = done_before;
+    for name in &set {
+        if !done.contains(name) {
+            done.push(name.clone());
+        }
+    }
+    card["filled"] = json!(done);
+    let record = card.clone();
+    save(&st, cards);
+    audit(&st, "credentials.filled", &device, &record, "filled");
+    let left = remaining(&record);
+    Ok(Json(json!({
+        "id": card_id,
+        "state": "answered",
+        "ok": true,
+        "filled": filled,
+        "set": set,
+        "remaining": left,
+    })))
+}
+
+/// `POST /v1/credentials/cards/{id}/consume` — spend the answer: type what is left, then forget it.
+///
+/// The reply is a count (`{"ok": true, "filled": n}`) and, for a `store` card, the names it was saved
+/// under. **No value is ever in it** — the answer never leaves the host, so there is nothing to hand
+/// back, and a caller that reads the body and prints it prints a count.
 pub async fn consume_card(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -449,32 +708,73 @@ pub async fn consume_card(
         _ => return Err(bad(StatusCode::CONFLICT, "nothing to collect yet")),
     }
     if expired(card) {
+        forget(&card_id);
         return Err(bad(StatusCode::GONE, "that request has expired"));
     }
-    let values = card.get("values").cloned().unwrap_or_else(|| json!({}));
     // Kept before the state moves on: a stored answer's only trace is the name it went under.
     let stored = card.get("stored").cloned().filter(|s| !s.is_null());
-    // One read, then it is gone: a replay must not be able to collect the secret twice.
-    card["state"] = json!("consumed");
-    card["values"] = Value::Null;
-    card["consumed_at"] = json!(now());
-    // Taken after the values are gone, so the record cannot carry them even by accident. The fill
-    // happens where the values were handed over (the sign-in skill), so this step honestly says
-    // "consumed", not "filled": the host has not touched a page.
-    let record = card.clone();
-    save(&st, cards);
-    audit(&st, "credentials.consumed", &device, &record, "consumed");
     if let Some(stored) = stored {
+        card["state"] = json!("consumed");
+        card["values"] = Value::Null;
+        card["consumed_at"] = json!(now());
+        let record = card.clone();
+        save(&st, cards);
+        audit(&st, "credentials.consumed", &device, &record, "consumed");
         // A stored card never carried the value here: it went into the vault when the owner submitted,
         // so all a caller gets is the name it can ask a fill to use.
         return Ok(Json(json!({
             "id": card_id,
             "state": "consumed",
             "ok": true,
+            "filled": 0,
             "stored": stored,
         })));
     }
-    Ok(Json(json!({ "id": card_id, "values": values })))
+    let Some(values) = held(&card_id) else {
+        // Spent, cancelled, or this process restarted since the owner answered. Never a lie about
+        // what was filled: the answer is gone, so the card has to be asked again.
+        return Err(bad(
+            StatusCode::CONFLICT,
+            "that answer is no longer held — ask for it again",
+        ));
+    };
+    let done_before = delivered(card);
+    let left = remaining(card);
+    let mut set: Vec<String> = Vec::new();
+    if !left.is_empty() {
+        // Fails loudly (and holds the answer) when no browser is up or the page has no matching
+        // field: a card is not spent for nothing.
+        let (_, filled) = fill_into_page(&st, &values, &left).await?;
+        set = filled;
+    }
+    let mut total = done_before.len();
+    for name in &set {
+        if !done_before.contains(name) {
+            total += 1;
+        }
+    }
+    if total == 0 {
+        return Err(bad(
+            StatusCode::CONFLICT,
+            "nothing was filled — the answer is still held",
+        ));
+    }
+    card["state"] = json!("consumed");
+    card["values"] = Value::Null;
+    card["consumed_at"] = json!(now());
+    card["filled"] = json!(total);
+    // Taken after the answer is out of the document's reach, so the record cannot carry it. The fill
+    // really happened in this call (or in an earlier `/fill`), so "consumed" is honest.
+    let record = card.clone();
+    save(&st, cards);
+    forget(&card_id);
+    audit(&st, "credentials.consumed", &device, &record, "consumed");
+    Ok(Json(json!({
+        "id": card_id,
+        "state": "consumed",
+        "ok": true,
+        "filled": total,
+    })))
 }
 
 #[cfg(test)]
@@ -606,11 +906,19 @@ mod tests {
         assert!(!seen.to_string().contains(SECRET), "the read must not carry the value");
         assert!(!listed.to_string().contains(SECRET), "the list must not carry the value");
 
+        let _page = fake_browser(&st, 1);
         let collected = consume_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
             .await
             .expect("consume")
             .0;
-        assert_eq!(collected["values"]["password"], SECRET, "the owner's answer reaches its one caller");
+        assert_eq!(
+            collected["filled"], 1,
+            "the owner's answer reaches the page, and the caller is told how much landed"
+        );
+        assert!(
+            !collected.to_string().contains(SECRET),
+            "the reply is a count, never the value: {collected}"
+        );
 
         let requested = st.audit.all("credentials.requested");
         let answered = st.audit.all("credentials.answered");
@@ -904,10 +1212,46 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The card without `store` keeps the contract it shipped with: the value is handed over once,
-    /// kept nowhere, and a second consume finds nothing.
+    /// A fake sign-in extension: it registers with the browser registry and answers every fill the
+    /// way the real one does — a count and the field names, never a value. `accept` is how many of
+    /// the fields it pretends the page had a box for, which is what a "Continue with Google / email"
+    /// page looks like at zero. Returns the frames it was sent, so a test can see what reached it.
+    fn fake_browser(st: &Arc<AppState>, accept: usize) -> Arc<Mutex<Vec<Value>>> {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let id = st.browsers.register("test-extension", tx);
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+        let frames = Arc::clone(&seen);
+        let st = Arc::clone(st);
+        tokio::spawn(async move {
+            while let Some(frame) = rx.recv().await {
+                let fields = frame
+                    .get("fields")
+                    .and_then(|f| f.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let names: Vec<String> = fields
+                    .iter()
+                    .take(accept)
+                    .filter_map(|f| f.get("name").and_then(|n| n.as_str()).map(str::to_string))
+                    .collect();
+                frames.lock().unwrap().push(frame.clone());
+                let reply = json!({
+                    "id": frame.get("id").cloned().unwrap_or(json!("")),
+                    "ok": !names.is_empty(),
+                    "filled": names.len(),
+                    "set": names,
+                });
+                st.browsers.on_message(&id, reply);
+            }
+        });
+        seen
+    }
+
+    /// **The regression test for the leak.** A fill card's answer reaches the page and nothing else:
+    /// the extension sees it in the frame, the caller gets a count, and the reply body — the thing
+    /// that ends up in an agent's tool log — carries no value at all.
     #[tokio::test]
-    async fn an_ordinary_card_still_hands_its_value_over_exactly_once() {
+    async fn a_fill_card_never_hands_its_value_back() {
         let dir = scratch("once");
         let st = state(&dir);
         let id = create_card(
@@ -930,19 +1274,92 @@ mod tests {
         .await
         .expect("answer");
 
+        let frames = fake_browser(&st, 2);
         let collected = consume_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
             .await
             .expect("consume")
             .0;
-        assert_eq!(collected["values"]["password"], SECRET);
-        assert!(collected.get("stored").is_none(), "no store, no handles");
-        // Nothing of it went to the vault: that destination is opt-in.
-        assert!(crate::secrets::get(&st, "example.test/password").is_none());
 
-        let again = consume_card(State(Arc::clone(&st)), auth(), Path(id))
+        let body = collected.to_string();
+        assert!(!body.contains(SECRET), "consume handed the value back: {body}");
+        assert!(
+            !body.contains("mo@example.test"),
+            "consume handed the username back: {body}"
+        );
+        assert_eq!(collected["ok"], true, "a real fill says so: {body}");
+        assert_eq!(collected["filled"], 2, "both fields really landed: {body}");
+        assert!(collected.get("stored").is_none(), "no store, no handles");
+        assert!(collected.get("values").is_none(), "no value, ever: {body}");
+
+        // The extension is where it goes — that is the whole point of the host doing the typing.
+        let sent = frames.lock().unwrap();
+        assert_eq!(sent.len(), 1, "one fill, one frame");
+        assert_eq!(
+            sent[0]["fields"][1]["value"], SECRET,
+            "the page is the one place the password goes"
+        );
+        drop(sent);
+
+        // A replay collects nothing, and the answer has left the host with the card.
+        let again = consume_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
             .await
             .expect_err("a replay collects nothing");
         assert_eq!(again.0, StatusCode::CONFLICT);
+        assert!(held(&id).is_none(), "the held answer went with the card");
+        // Nothing of it went to the vault: that destination is opt-in.
+        assert!(crate::secrets::get(&st, "example.test/password").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A page that has no box for the answer yet — "Continue with Google / email", with the password
+    /// field behind a click — must not spend the card. Zero fields is an error, the card stays
+    /// answerable, and the same card fills once a page can take it.
+    #[tokio::test]
+    async fn a_fill_that_touches_nothing_is_an_error_and_keeps_the_answer() {
+        let dir = scratch("nothing");
+        let st = state(&dir);
+        let id = create_card(
+            State(Arc::clone(&st)),
+            auth(),
+            ask("secret", &["email", "password"]),
+        )
+        .await
+        .expect("ask")
+        .0["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+        answer_card(
+            State(Arc::clone(&st)),
+            auth(),
+            Path(id.clone()),
+            answers(&[("email", "mo@example.test"), ("password", SECRET)]),
+        )
+        .await
+        .expect("answer");
+
+        let _dead_end = fake_browser(&st, 0);
+        let refused = consume_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
+            .await
+            .expect_err("a fill that touched nothing is not a success");
+        assert_eq!(refused.0, StatusCode::CONFLICT);
+        let body = refused.1 .0.to_string();
+        assert!(!body.contains(SECRET), "the refusal carried the value: {body}");
+        assert!(held(&id).is_some(), "the answer is still held for a retry");
+        let card = get_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
+            .await
+            .expect("read")
+            .0;
+        assert_eq!(card["state"], "answered", "the card was not spent");
+
+        // A page that does have the boxes takes the same answer, and only now is the card spent.
+        let _page = fake_browser(&st, 2);
+        let ok = consume_card(State(Arc::clone(&st)), auth(), Path(id.clone()))
+            .await
+            .expect("consume")
+            .0;
+        assert_eq!(ok["filled"], 2);
+        assert!(held(&id).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

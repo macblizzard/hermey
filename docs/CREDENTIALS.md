@@ -57,8 +57,8 @@ the bot ever holding it. That is the same card with `store: true`.
 
 | | fill card (default) | stored card |
 | --- | --- | --- |
-| where the answer goes | the extension fills it into the page | `hermeyd`'s vault (`<state>/secrets.json`, `0600`) |
-| what `consume` returns | `{values}` — once | `{ok: true, stored: [{field, name}]}` — never a value |
+| where the answer goes | `hermeyd` types it into the page through the extension | `hermeyd`'s vault (`<state>/secrets.json`, `0600`) |
+| what `consume` returns | `{ok: true, filled: <count>}` — never a value | `{ok: true, filled: 0, stored: [{field, name}]}` — never a value |
 | how the bot uses it later | it does not; the card is spent | `fill` with `{"name": "password", "secret": "<name>"}` |
 | the app's button | *Fill it in* | *Save to the vault* |
 
@@ -66,6 +66,24 @@ The name is `<site>/<field>` (`doctolib.de/password`, `api.openai.com/api-key`) 
 asked for with `save_as`, and it is the only thing that leaves the host. A value larger than 4 KB is
 refused with its own code. The vault is never served by a route: the only reader is a fill, whose reply
 is the extension's own field names and booleans.
+
+### Who types the value
+
+`hermeyd` does. A fill card's answer lives in the host's memory from the moment the owner submits it
+until the last step of the login lands, and every route that moves it — `consume`, and `fill` for a
+page that reveals its fields one at a time — answers with a **count**, never a value. That is not a
+detail: `consume` used to hand the values back so the bot could type them itself, and a real password
+ended up in an agent's tool log.
+
+```
+POST /v1/credentials/cards/{id}/fill     {"fields": ["email"]}   → {ok, filled: 1, set: ["email"], remaining: ["password"]}
+POST /v1/credentials/cards/{id}/consume                          → {ok, filled: 2}
+```
+
+A fill that touches **no** field is a `409` and the card stays answerable — a page showing *Continue
+with Google / GitHub / email* has no box yet, and that must not cost the owner their answer. A page
+whose sign-in fields are behind a click is handled with the extension's `choice` field, which clicks a
+control by its text and carries no secret.
 
 The owner sees the difference, because the sheet says where the value is going: *"Saved to the vault on
 this host — the bot gets its name, never the value"* rather than *"Typed straight into the page"*.
@@ -158,8 +176,8 @@ path — both are held to the same `valid_name` pattern a card's `save_as` is, c
 
 | where the bot works | how the fill lands |
 | --- | --- |
-| the bot screen's browser | the **Hermey Sign-in extension** (first choice): it holds a loopback socket to `hermeyd` and types the value into the field, replying only "ok" |
-| the bot screen's browser, launched by the dock | the DevTools port, as a fallback when no extension is connected |
+| the bot screen's browser | the **Hermey Sign-in extension**: it holds a loopback socket to `hermeyd`, which types the value into the field and gets back a count |
+| the bot screen's browser, launched by the dock | the extension too — a fill card is never typed by the bot, so the DevTools port is only used to drive the page (goto, click, probe), never to carry a secret |
 | the owner's Mac browser | the same extension, installed by hand; later, the Mac app may fill through its own browser surface |
 | native app windows | out of scope for this version; a bot must ask the owner to type |
 

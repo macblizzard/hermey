@@ -8,6 +8,7 @@ name: hermeyd release
 #
 #   hermeyd-linux-x86_64   hermeyd-linux-aarch64   hermeyd-darwin-arm64   hermeyd-darwin-x86_64
 #   SHA256SUMS             hermes-genui-plugin.tar.gz                    install.sh
+#   hermey-sign-in-extension.tar.gz
 #
 # There is no cache step, for the same reason `ci.yml` has none: `hermeyd/target` is a build tree,
 # and this account's 500 MB of Actions storage is shared with the artifacts the apps publish.
@@ -140,6 +141,10 @@ jobs:
       # `hermeyd` answers 503 for every card until it is in the engine's plugin directory.
       - name: Package the genui plugin
         run: tar -czf dist/hermes-genui-plugin.tar.gz -C setup/plugins hermes-genui
+      # The browser half of a login card. It used to be hand-loaded from a checkout, dialling the
+      # retired bridge's port; it ships here so the installer can put it at a stable path.
+      - name: Package the sign-in extension
+        run: tar -czf dist/hermey-sign-in-extension.tar.gz -C browser-extension .
       - name: The installer
         run: |
           sh -n setup/install.sh
@@ -147,13 +152,13 @@ jobs:
       - name: Checksums
         run: |
           cd dist
-          sha256sum hermeyd-* hermes-genui-plugin.tar.gz > SHA256SUMS
+          sha256sum hermeyd-* hermes-genui-plugin.tar.gz hermey-sign-in-extension.tar.gz > SHA256SUMS
           cat SHA256SUMS
           # Every asset the installer will ask for must be present, or the release is incomplete and
           # a first install fails at the download. Counted, not assumed.
           for asset in hermeyd-linux-x86_64 hermeyd-linux-aarch64 \
                        hermeyd-darwin-arm64 hermeyd-darwin-x86_64 \
-                       hermes-genui-plugin.tar.gz; do
+                       hermes-genui-plugin.tar.gz hermey-sign-in-extension.tar.gz; do
             grep -q " $asset\$" SHA256SUMS || { echo "::error::missing $asset"; exit 1; }
           done
       - name: Create or update the release

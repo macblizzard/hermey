@@ -84,18 +84,40 @@ class TheHostStoresWhatTheOwnerTypes(unittest.TestCase):
         self.assertNotIn("println!", answer)
         self.assertNotIn("eprintln!", answer)
 
-    def test_consume_hands_over_a_value_once_or_a_name_forever(self) -> None:
+    def test_consume_answers_with_a_count_and_never_a_value(self) -> None:
         consume = body(CREDENTIALS, "pub async fn consume_card", "#[cfg(test)]")
-        self.assertIn('let stored = card.get("stored").cloned().filter(|s| !s.is_null());', consume)
         self.assertIn('"ok": true', consume)
+        self.assertIn('"filled": total', consume)
         self.assertIn('"stored": stored', consume)
-        # The values path is untouched for a card that was not stored.
-        self.assertIn('Ok(Json(json!({ "id": card_id, "values": values })))', consume)
-        # A stored card cannot fall through to the values branch.
-        stored_branch = consume[consume.index('if let Some(stored) = stored {'):consume.index('"values": values')]
+        # The leak this replaced: the answer used to come back to the bot and one of them landed in
+        # an agent's tool log. No shape of this route may carry a value again.
+        self.assertNotIn('"values": values', consume)
+        self.assertNotIn('"values":', consume)
+        # The typing happens here, through the extension's socket, before the card is spent.
+        self.assertIn("fill_into_page(&st, &values, &left).await", consume)
+        self.assertIn("forget(&card_id);", consume)
+        # A stored card cannot fall through to the fill: it returns before the held answer is read.
+        stored_branch = consume[consume.index("if let Some(stored) = stored {"):
+                                consume.index("let Some(values) = held(&card_id)")]
         self.assertIn("return Ok(", stored_branch)
-        # A stored card cannot reach the values branch: it returns before it.
-        self.assertNotIn("\"values\"", stored_branch)
+        # The only `values` left in it is the card document's own null; the reply carries no such key.
+        self.assertNotIn('"values":', stored_branch)
+
+    def test_a_fill_card_is_held_in_memory_not_in_the_document(self) -> None:
+        answer = body(CREDENTIALS, "pub async fn answer_card", "pub async fn cancel_card")
+        # The answer goes to the process, and the document keeps a null where it used to keep text.
+        self.assertIn("remember(&card_id, expires_at, values);", answer)
+        self.assertIn('card["values"] = Value::Null;', answer)
+        # The store the document lives in is a file; the value must not be written through it.
+        self.assertNotIn('card["values"] = Value::Object', answer)
+
+    def test_there_is_a_fill_route_and_it_returns_no_value_either(self) -> None:
+        main = (ROOT / "hermeyd/src/main.rs").read_text(encoding="utf-8")
+        self.assertIn('"/v1/credentials/cards/{card_id}/fill"', main)
+        fill = body(CREDENTIALS, "pub async fn fill_card", "pub async fn consume_card")
+        self.assertIn('"filled": filled', fill)
+        self.assertIn('"remaining": left', fill)
+        self.assertNotIn('"values"', fill)
 
     def test_the_app_is_told_which_fields_are_secrets(self) -> None:
         view = body(CREDENTIALS, "fn view(card: &Value) -> Value", "/// Drop cards that stopped")
@@ -202,9 +224,11 @@ class TheBotIsToldToAskRatherThanGiveUp(unittest.TestCase):
         self.assertIn('"--use"', CLI)
         self.assertIn('body["store"] = True', CLI)
         self.assertIn('print("stored " + ", ".join(', CLI)
-        # A stored answer is a name: the CLI must not fall through to filling a page with nothing.
-        after = CLI[CLI.index('stored = outcome.get("stored") or []'):]
-        self.assertIn("return 0", after[:after.index("values = outcome.get")])
+        # A stored answer is a name: the CLI must not fall through to a fill, and it reads its step
+        # through `_collect`, which returns the names or a count — never a value.
+        self.assertIn("stored, filled, why = _collect(bridge, card_id)", CLI)
+        after = CLI[CLI.index("stored, filled, why = _collect(bridge, card_id)"):]
+        self.assertIn("return 0", after[:after.index("print(why)")])
 
     def test_a_host_without_a_vault_says_so_instead_of_filling(self) -> None:
         # The CLI can reach a host older than this feature (0.8.0 ignores `store`). It must not go on to
@@ -249,7 +273,8 @@ class TheRustTestsThatProveItExist(unittest.TestCase):
             "a_stored_answer_goes_to_the_vault_and_never_comes_back",
             "a_saved_name_is_validated_when_the_card_is_asked_for",
             "an_oversized_value_is_refused_and_nothing_is_stored",
-            "an_ordinary_card_still_hands_its_value_over_exactly_once",
+            "a_fill_card_never_hands_its_value_back",
+            "a_fill_that_touches_nothing_is_an_error_and_keeps_the_answer",
             "the_view_names_the_masked_fields_and_the_buttons_words",
         ):
             self.assertIn(name, CREDENTIALS, name)
