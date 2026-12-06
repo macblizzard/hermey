@@ -566,7 +566,18 @@ struct BotSidebarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { isAddMenuHovered = $0 }
+        // The hover is AppKit's own pointer tracking, not SwiftUI's `onHover`.
+        //
+        // `onHover` sets `true` on enter and only clears on the *exit* it is supposed to deliver;
+        // inside the list's scroll view that exit can be missed — reported by the owner as the ＋
+        // staying bright with the pointer nowhere near it (0.1.707). `HoverReporter` installs an
+        // `NSTrackingArea` on this control's own box and reports both directions, and refuses
+        // clicks, so the whole square is still the button's. On a plain `Button` — unlike the
+        // `Menu` cell this used to wrap — the tracking area receives the pointer.
+        .background(HoverReporter { isAddMenuHovered = $0 })
+        // A window that opens with the pointer already here, or a sidebar rebuilt under it, must
+        // not start bright: hover is something the pointer does, not something the view remembers.
+        .onAppear { isAddMenuHovered = false }
         // A menu opens in its own window with its own event loop, and the pointer leaves this
         // button the moment it does; both edges mean the pointer is not on the button, so both put
         // it back to rest rather than leaving the ＋ bright behind its own menu.
