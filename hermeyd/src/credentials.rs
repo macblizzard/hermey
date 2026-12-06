@@ -208,6 +208,12 @@ async fn fill_into_page(
         }
         fields.push(json!({ "name": name, "value": value }));
     }
+    // What was actually put in the frame: the count and the names below are about these, never about
+    // a field that had nothing to send.
+    let sent: Vec<String> = fields
+        .iter()
+        .filter_map(|f| f.get("name").and_then(|n| n.as_str()).map(str::to_string))
+        .collect();
     if fields.is_empty() {
         return Err(bad(
             StatusCode::CONFLICT,
@@ -237,14 +243,14 @@ async fn fill_into_page(
         .get("set")
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
-        .unwrap_or_else(|| if ok { names.to_vec() } else { Vec::new() });
+        .unwrap_or_else(|| if ok { sent.clone() } else { Vec::new() });
     if !ok || filled == 0 {
         return Err((
             StatusCode::CONFLICT,
             Json(json!({
                 "detail": "the page had no field to fill — nothing was typed; the answer is still held",
                 "filled": 0,
-                "wanted": names,
+                "wanted": sent,
             })),
         ));
     }
