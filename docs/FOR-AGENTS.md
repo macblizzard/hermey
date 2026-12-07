@@ -64,7 +64,11 @@ What it does, so you can reason about failures:
 3. Installs `/opt/hermey/bin/hermeyd`, state at `/var/lib/hermeyd` (`0700`), config at
    `/etc/hermey/hermeyd.env`, and `/etc/systemd/system/hermeyd.service` (macOS: writes the plist and
    prints the `launchctl` commands; it does not bootstrap a daemon itself).
-4. Installs the **`hermes-genui`** plugin into `<engine>/plugins/hermes-genui`.
+4. Installs the **`hermes-genui`** plugin into `<engine>/plugins/hermes-genui`, and the **sign-in
+   browser extension** into `<prefix>/share/hermey-sign-in-extension` (the release asset
+   `hermey-sign-in-extension.tar.gz`). Loading it is the human's two clicks
+   (`chrome://extensions` → Developer mode → Load unpacked); without it a login card is answered but has
+   no page to fill, and `consume` says `no browser connected`.
 5. Runs `hermeyd --gateway-check`; exit `75` means another gateway owns this `HERMES_HOME` and is
    reported as a warning with the remedy, not a failure.
 6. Publishes the service with `tailscale serve --bg http://127.0.0.1:8788` at the serve root, sets
@@ -146,6 +150,20 @@ Send the human these, verbatim:
   `xattr -dr com.apple.quarantine /Applications/Hermey.app`.
 - **The host URL to type by hand**, if there is no QR path: `https://<host>.<tailnet>.ts.net` — the
   tailnet name `tailscale serve` publishes, with **no port**.
+
+## Sign-in cards, and what a bot may expect from one
+
+A bot asks for a credential with the `signin` skill (`hermey_signin.py ask|login|store|use`). The value
+is typed by **the host**, not by the bot:
+
+- `POST /v1/credentials/cards/{id}/consume` answers `{"ok": true, "filled": <count>}`. There is no route
+  that returns the value; if a bot ever prints one, that is a bug, not a setting.
+- A page that reveals its fields one at a time is filled in pieces with
+  `POST /v1/credentials/cards/{id}/fill {"fields": ["email"]}` — a count and the fields still due.
+- A fill that touches **no** field is a `409` and the card stays answerable. Do not re-ask the human:
+  click the sign-in method ("Continue with email") and fill again.
+- `store: true` puts the answer in the host's vault and `consume` answers with the item's name. A bot
+  that needs a credential again asks for a fill **by name** and never holds the text.
 
 ## Hard rules
 

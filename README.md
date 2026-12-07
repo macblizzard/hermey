@@ -53,8 +53,10 @@ sudo hermeyd pair      # prints a 6-digit code, a pairing URL (https://<host>/?c
 The installer downloads the `hermeyd` binary for this platform, checks its published SHA-256, installs
 it under `/opt/hermey/bin`, creates `/var/lib/hermeyd`, writes `/etc/hermey/hermeyd.env`, installs the
 systemd unit (or prints the launchd commands), puts the `hermes-genui` plugin into your engine's
-plugin directory, and publishes the service on your tailnet with `tailscale serve` — printing a
-pairing code and URL it minted. `--from-source` builds with cargo instead. Details and every flag:
+plugin directory, writes the **sign-in browser extension** to `/opt/hermey/share/hermey-sign-in-extension`,
+and publishes the service on your tailnet with `tailscale serve` — printing a pairing code and URL it
+minted. Load that extension once per browser (`chrome://extensions` → Developer mode → Load unpacked);
+it finds the host's browser channel on its own, and without it a sign-in card has no page to fill. `--from-source` builds with cargo instead. Details and every flag:
 [`docs/INSTALL.md`](docs/INSTALL.md).
 
 **2. On your phone or Mac**: install the app ([iOS](docs/APPS.md#ios) · [macOS](docs/APPS.md#macos)),
@@ -130,7 +132,7 @@ python3 Tools/site/build_docs.py <the docs/ directory of the gh-pages branch>
 | **Approvals in the app** | Tool approvals arrive as cards you can accept or reject, with the payload visible before you decide. |
 | **Agent cards** | A bot can draw an approval, a task with live status, or an email draft as a native card instead of prose. A draft is a form on arrival — edit the recipient, subject and body, then Send or Discard. |
 | **The Mac as a computer** | Full-screen computer use: a paired Mac runs commands, clicks, types and shares a workspace, with one sorted queue and a per-grant status row. |
-| **Sign-in cards** | When a bot needs a password, it raises a card naming the site and fields; the value goes to the page and never to the model, the transcript or a log. |
+| **Sign-in cards** | When a bot needs a password, it raises a card naming the site and fields. The host types the answer straight into the page: the bot gets a count, never the value, so nothing reaches the model, the transcript or a log. A page that reveals its fields one at a time is filled one step at a time, and a fill that lands nowhere says so instead of looking like success. |
 | **Integrations** | Eight services through your own Composio key — Gmail, Calendar, Drive, Docs, Sheets, Maps, Cloudflare, Vercel — with several accounts per service, each named. |
 | **A turn on the lock screen** | While a bot works, an iPhone shows the turn as a Live Activity — lock screen and Dynamic Island — and holds the card with the reply's first line when it ends. |
 | **Routines and notes** | A bot's scheduled jobs and notes are readable and editable from the app, not just from a shell. |
