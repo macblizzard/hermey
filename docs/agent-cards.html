@@ -71,15 +71,15 @@ file. One line per card, never two for the same card.</p>
 </tr>
 <tr>
 <td><code>kind</code></td>
-<td>required: <code>approval</code> | <code>task</code> | <code>draft-email</code></td>
+<td>required: <code>approval</code> | <code>task</code> | <code>draft-email</code> | <code>infographic</code></td>
 </tr>
 <tr>
 <td><code>title</code></td>
-<td>required, non-empty</td>
+<td>required, non-empty (an <code>infographic</code>'s is ≤ 120 characters)</td>
 </tr>
 <tr>
 <td><code>status.state</code></td>
-<td>required: <code>pending</code> | <code>running</code> | <code>done</code> | <code>error</code> | <code>awaiting-approval</code></td>
+<td>required for the first three kinds: <code>pending</code> | <code>running</code> | <code>done</code> | <code>error</code> | <code>awaiting-approval</code>. Optional for <code>infographic</code>, which is finished the moment it is written</td>
 </tr>
 <tr>
 <td><code>status.label</code></td>
@@ -101,8 +101,30 @@ file. One line per card, never two for the same card.</p>
 <td><code>resolved</code></td>
 <td><code>null</code>, or <code>{action, at}</code> once the owner chose</td>
 </tr>
+<tr>
+<td><code>image</code> / <code>imageCaption</code></td>
+<td>for <code>infographic</code>: an <strong>http(s)</strong> URL and its caption (≤ 120 chars). No URL, or a scheme that is not http(s), means no picture — and no caption either</td>
+</tr>
+<tr>
+<td><code>facts[]</code></td>
+<td>for <code>infographic</code>: 3–8 <code>{label, value}</code> objects, label ≤ 40, value ≤ 80</td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td>for <code>infographic</code>: <code>{value, label?, seller?, availability?}</code> — the one number that matters, plus a seller/availability row for a product</td>
+</tr>
+<tr>
+<td><code>link</code></td>
+<td>for <code>infographic</code>: <code>{label, url}</code> with an <strong>http(s)</strong> URL — the one row that leaves the app</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>for <code>infographic</code>: the quiet last line (≤ 80 chars), e.g. <code>Wikipedia</code> or <code>amazon.de · checked just now</code></td>
+</tr>
 </tbody>
 </table></div>
+<p>The <code>infographic</code> schema is validated by the host on arrival: a file that breaks one of its bounds is
+refused with <code>422 bad_card</code> and a <code>detail</code> that names the field (<code>facts[2].value must be 1-80 characters</code>), and nothing is snapshotted, so the fixed file is what the next read serves.</p>
 <p>Live behaviour the skill promises: while the chat is open, a card in one of the last eight
 messages re-reads its file every <strong>3 s for up to 30 min</strong>, and stops when the file is final
 (<code>resolved</code> set, or <code>status.state</code> is <code>done</code>/<code>error</code>). To update a card, the bot rewrites the
@@ -162,7 +184,15 @@ available&quot; is reserved for a marker whose file was already missing on <em>f
 </tr>
 <tr>
 <td><code>CardView</code></td>
-<td>the three layouts, status chip, body blocks, ≤ 3 buttons</td>
+<td>the four layouts, status chip, body blocks, ≤ 3 buttons</td>
+</tr>
+<tr>
+<td><code>InfographicCard</code></td>
+<td>the one <code>infographic</code> layout both apps draw: hero picture, highlight, facts, link, source</td>
+</tr>
+<tr>
+<td><code>CardImageLoader</code></td>
+<td>the hero picture's bytes: <code>AttachmentImageStore</code> for the cache, <code>URLSession</code> for the read</td>
 </tr>
 <tr>
 <td>Transcript hook</td>
@@ -193,12 +223,19 @@ button in <code>danger</code> style.</li>
 a multi-line editor, always, with no &quot;Edit&quot; step. The card ends in exactly two buttons, <strong>Send</strong>
 and <strong>Discard</strong>, whatever <code>actions[]</code> the file wrote; an action labelled <code>Edit</code> is not drawn.
 A draft with no <code>email</code> block cannot be typed into and draws as before.</li>
+<li><strong>infographic</strong> — a glance at a short query (a place, a product): one real picture on top (rounded,
+aspect-filled, caption muted beneath), the title and optional subtitle, the <code>highlight</code> as a tinted
+block with the seller and availability as two small rows, the <code>facts</code> as label/value rows with
+right-aligned values that wrap, the <code>link</code> as one button-like row, and the <code>source</code> as a quiet last
+line. One layout, shared by both apps; it narrows on the phone.</li>
 <li>A resolved card is a receipt: no fields, no buttons, just the facts and the note.</li>
 <li>A body that is one line under 200 characters and has no line breaks reads as the question
 under the title.</li>
 <li>Styling comes from <code>HermeyUI</code> tokens, never from the card: <code>primary</code> maps to the accent
 fill, <code>danger</code> to the destructive tint. No model-chosen colours.</li>
-<li>Text only. No HTML, no markdown injection, no remote images: a card is data.</li>
+<li>Data, not markup: no HTML and no markdown injection. One remote <strong>picture</strong> (http(s) only) and one
+remote <strong>link</strong> is the whole of an <code>infographic</code>'s reach, and a picture that fails to load shows
+its caption alone — never a broken-image glyph and never an invented placeholder.</li>
 </ul>
 <p>Accessibility: the card is one element with <code>children: .contain</code>; each button is labelled by
 its <code>label</code>, not by <code>send</code>; the status chip reads its state in words.</p>
@@ -243,6 +280,11 @@ preferred only when its own marker is present.</li>
 <td>P3c</td>
 <td>task live updates: re-read a card in the last eight messages every 3 s, stop when final</td>
 <td><strong>not built</strong></td>
+</tr>
+<tr>
+<td>P3d</td>
+<td>the <code>infographic</code> kind: one real picture, a highlight, 3–8 facts, a link and a source; host-validated, one shared layout</td>
+<td><strong>built, unshipped</strong></td>
 </tr>
 <tr>
 <td>P4</td>

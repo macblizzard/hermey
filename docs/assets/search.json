@@ -123,7 +123,7 @@
 "h": "iOS",
 "p": "The apps",
 "u": "apps.html#ios",
-"b": "iOS The release page carries an unsigned .ipa ; you sign it with your own certificate. Install AltStore ( altstore.io ) or SideStore ( sidestore.io ) following their setup for your device. Add this source to the app: https://github.com/macblizzard/hermey/releases/latest/download/altstore.json (It is a release asset on "
+"b": "iOS The release page carries an unsigned .ipa ; you sign it with your own certificate. Install AltStore ( altstore.io ) or SideStore ( sidestore.io ) following their setup for your device. Add this source to the app: https://macblizzard.github.io/hermey-downloads/altstore.json (The Pages document is the app feed and is"
 },
 {
 "h": "macOS",
@@ -178,6 +178,18 @@
 "p": "The apps",
 "u": "apps.html#the-bot-lists-row-menu",
 "b": "The bot list's row menu A row's \u22ef menu appears on hover, on selection and from the keyboard, and reserves no space when it is hidden \u2014 a long bot name gets the width instead. Hovering a row also wakes its avatar for a small hop, so a list of bots reads as alive before you open any of them."
+},
+{
+"h": "Keyboard shortcuts",
+"p": "The apps",
+"u": "apps.html#keyboard-shortcuts",
+"b": "Keyboard shortcuts Settings \u2192 Shortcuts (Mac) is one list of every keyboard action in the app, under four headings \u2014 Navigation , Conversation , Message and Window \u2014 and the menu bar, the \u2318K palette's hints and this pane all read the same table, so they cannot disagree about what a key does. Any row can be re-recorded:"
+},
+{
+"h": "Acting on a message",
+"p": "The apps",
+"u": "apps.html#acting-on-a-message",
+"b": "Acting on a message The per-message \u22ef is gone. On the Mac, right-click (or ctrl-click) anywhere on the row, or use the menu bar's Message Actions\u2026 ( \u2318\u21e7M ), which opens the same menu for the row the keyboard is on; on the phone, long-press the message. A message row is a tab stop in between: the keyboard reaches it, and"
 },
 {
 "h": "Reactions \u2014 one emoji, both devices",
@@ -381,13 +393,19 @@
 "h": "What the bot learns, in full",
 "p": "Sign-in cards",
 "u": "credentials.html#what-the-bot-learns-in-full",
-"b": "What the bot learns, in full the site it is on, which sign-in method the owner chose, whether the fill succeeded, and the page's own response (wrong password, bad code), for a confirm card, yes or no. That is the complete list. If a future feature needs more, it goes in this document first."
+"b": "What the bot learns, in full the site it is on, which sign-in method the owner chose, whether the fill succeeded, and the page's own response (wrong password, bad code), for a confirm card, yes or no, for a stored card, the name the value was saved under \u2014 and never the value. That is the complete list. If a future fea"
+},
+{
+"h": "The vault, and the pane that shows it",
+"p": "Sign-in cards",
+"u": "credentials.html#the-vault-and-the-pane-that-shows-it",
+"b": "The vault, and the pane that shows it A card made with store: true writes its answer into the host's vault \u2014 <state>/secrets.json , 0600 , a name\u2192value map, atomic write, never served in full by any route. The owner can now see what is in it from Settings \u2192 Vault on both the Mac and the phone, and that screen has exact"
 },
 {
 "h": "Fill targets",
 "p": "Sign-in cards",
 "u": "credentials.html#fill-targets",
-"b": "Fill targets where the bot works how the fill lands the bot screen's browser the Hermey Sign-in extension (first choice): it holds a loopback socket to hermeyd and types the value into the field, replying only \"ok\" the bot screen's browser, launched by the dock the DevTools port, as a fallback when no extension is conn"
+"b": "Fill targets where the bot works how the fill lands the bot screen's browser the Hermey Sign-in extension : it holds a loopback socket to hermeyd , which types the value into the field and gets back a count the bot screen's browser, launched by the dock the extension too \u2014 a fill card is never typed by the bot, so the "
 },
 {
 "h": "When it cannot work",
@@ -537,7 +555,13 @@
 "h": "4. Hand over the apps",
 "p": "For agents",
 "u": "agents.html#4-hand-over-the-apps",
-"b": "4. Hand over the apps Send the human these, verbatim: iOS \u2014 install AltStore ( altstore.io ) or SideStore ( sidestore.io ), then add this source in its Sources tab: https://github.com/macblizzard/hermey/releases/latest/download/altstore.json and install Hermey from it. Unsigned builds need re-signing every ~7 days with"
+"b": "4. Hand over the apps Send the human these, verbatim: iOS \u2014 install AltStore ( altstore.io ) or SideStore ( sidestore.io ), then add this source in its Sources tab: https://macblizzard.github.io/hermey-downloads/altstore.json (the Pages document \u2014 the release-asset URL 404s whenever the newest release is a hermeyd-v* o"
+},
+{
+"h": "Sign-in cards, and what a bot may expect from one",
+"p": "For agents",
+"u": "agents.html#sign-in-cards-and-what-a-bot-may-expect-from-one",
+"b": "Sign-in cards, and what a bot may expect from one A bot asks for a credential with the signin skill ( hermey_signin.py ask|login|store|use ). The value is typed by the host , not by the bot: POST /v1/credentials/cards/{id}/consume answers {\"ok\": true, \"filled\": <count>} . There is no route that returns the value; if a "
 },
 {
 "h": "Hard rules",
@@ -747,7 +771,7 @@
 "h": "Every route",
 "p": "Reference",
 "u": "reference.html#every-route",
-"b": "Every route Each path hermeyd mounts, read from the .route(\u2026) table in hermeyd/src/main.rs when this page is built \u2014 101 of them, so this list cannot fall behind the service. /v1/health and /v1/pair/start answer without the local bearer; everything else answers 401 without it. Method Path POST /v1/attachments DELETE, G"
+"b": "Every route Each path hermeyd mounts, read from the .route(\u2026) table in hermeyd/src/main.rs when this page is built \u2014 108 of them, so this list cannot fall behind the service. /v1/health and /v1/pair/start answer without the local bearer; everything else answers 401 without it. Method Path \u2014 /v1/attachments DELETE, GET "
 },
 {
 "h": "Versions",

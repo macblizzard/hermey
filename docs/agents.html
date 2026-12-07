@@ -99,7 +99,11 @@ A missing entry or a mismatch aborts with nothing installed.</li>
 <li>Installs <code>/opt/hermey/bin/hermeyd</code>, state at <code>/var/lib/hermeyd</code> (<code>0700</code>), config at
 <code>/etc/hermey/hermeyd.env</code>, and <code>/etc/systemd/system/hermeyd.service</code> (macOS: writes the plist and
 prints the <code>launchctl</code> commands; it does not bootstrap a daemon itself).</li>
-<li>Installs the <strong><code>hermes-genui</code></strong> plugin into <code>&lt;engine&gt;/plugins/hermes-genui</code>.</li>
+<li>Installs the <strong><code>hermes-genui</code></strong> plugin into <code>&lt;engine&gt;/plugins/hermes-genui</code>, and the <strong>sign-in
+browser extension</strong> into <code>&lt;prefix&gt;/share/hermey-sign-in-extension</code> (the release asset
+<code>hermey-sign-in-extension.tar.gz</code>). Loading it is the human's two clicks
+(<code>chrome://extensions</code> → Developer mode → Load unpacked); without it a login card is answered but has
+no page to fill, and <code>consume</code> says <code>no browser connected</code>.</li>
 <li>Runs <code>hermeyd --gateway-check</code>; exit <code>75</code> means another gateway owns this <code>HERMES_HOME</code> and is
 reported as a warning with the remedy, not a failure.</li>
 <li>Publishes the service with <code>tailscale serve --bg http://127.0.0.1:8788</code> at the serve root, sets
@@ -145,8 +149,10 @@ Revoke a device from the app, or by deleting it there.</p>
 <ul>
 <li><strong>iOS</strong> — install AltStore (<a href="https://altstore.io">altstore.io</a>) or SideStore
 (<a href="https://sidestore.io">sidestore.io</a>), then add this source in its <em>Sources</em> tab:
-<code>https://github.com/macblizzard/hermey/releases/latest/download/altstore.json</code>
-and install <strong>Hermey</strong> from it. Unsigned builds need re-signing every ~7 days with a free Apple ID.</li>
+<code>https://macblizzard.github.io/hermey-downloads/altstore.json</code>
+(the Pages document — the release-asset URL 404s whenever the newest release is a <code>hermeyd-v*</code>
+one) and install <strong>Hermey</strong> from it. Unsigned builds need re-signing every ~7 days with a free
+Apple ID.</li>
 <li><strong>macOS</strong> — download the disk image from <a href="https://macblizzard.github.io/hermey-downloads/">https://macblizzard.github.io/hermey-downloads/</a>
 (<code>Hermey-macOS-&lt;version&gt;.dmg</code>, the newest build; the release page attaches the same file under the
 versioned name only), open it, drag <strong>Hermey</strong> onto the <code>Applications</code> shortcut, then right-click →
@@ -154,6 +160,19 @@ versioned name only), open it, drag <strong>Hermey</strong> onto the <code>Appli
 <code>xattr -dr com.apple.quarantine /Applications/Hermey.app</code>.</li>
 <li><strong>The host URL to type by hand</strong>, if there is no QR path: <code>https://&lt;host&gt;.&lt;tailnet&gt;.ts.net</code> — the
 tailnet name <code>tailscale serve</code> publishes, with <strong>no port</strong>.</li>
+</ul>
+<h2 id="sign-in-cards-and-what-a-bot-may-expect-from-one">Sign-in cards, and what a bot may expect from one</h2>
+<p>A bot asks for a credential with the <code>signin</code> skill (<code>hermey_signin.py ask|login|store|use</code>). The value
+is typed by <strong>the host</strong>, not by the bot:</p>
+<ul>
+<li><code>POST /v1/credentials/cards/{id}/consume</code> answers <code>{&quot;ok&quot;: true, &quot;filled&quot;: &lt;count&gt;}</code>. There is no route
+that returns the value; if a bot ever prints one, that is a bug, not a setting.</li>
+<li>A page that reveals its fields one at a time is filled in pieces with
+<code>POST /v1/credentials/cards/{id}/fill {&quot;fields&quot;: [&quot;email&quot;]}</code> — a count and the fields still due.</li>
+<li>A fill that touches <strong>no</strong> field is a <code>409</code> and the card stays answerable. Do not re-ask the human:
+click the sign-in method (&quot;Continue with email&quot;) and fill again.</li>
+<li><code>store: true</code> puts the answer in the host's vault and <code>consume</code> answers with the item's name. A bot
+that needs a credential again asks for a fill <strong>by name</strong> and never holds the text.</li>
 </ul>
 <h2 id="hard-rules">Hard rules</h2>
 <ul>
@@ -357,7 +376,7 @@ Do not change anything else on this host, and do not bind hermeyd to a public in
 
   <nav class="toc" aria-label="On this page">
     <h2>On this page</h2>
-    <ul><li><a href="#who-does-what">Who does what</a></li><li><a href="#0-confirm-this-host-is-the-right-one">0. Confirm this host is the right one</a></li><li><a href="#1-install">1. Install</a></li><li><a href="#2-verify-before-you-tell-anyone-it-works">2. Verify before you tell anyone it works</a></li><li><a href="#3-pair-the-humans-device">3. Pair the human's device</a></li><li><a href="#4-hand-over-the-apps">4. Hand over the apps</a></li><li><a href="#hard-rules">Hard rules</a></li><li><a href="#failure-playbook">Failure playbook</a></li><li><a href="#no-tailnet">No tailnet</a></li><li><a href="#definition-of-done">Definition of done</a></li><li><a href="#facts-you-can-rely-on">Facts you can rely on</a></li><li><a href="#copy-paste-prompt-for-the-human">Copy-paste prompt for the human</a></li><li><a href="#where-the-rest-lives">Where the rest lives</a></li></ul>
+    <ul><li><a href="#who-does-what">Who does what</a></li><li><a href="#0-confirm-this-host-is-the-right-one">0. Confirm this host is the right one</a></li><li><a href="#1-install">1. Install</a></li><li><a href="#2-verify-before-you-tell-anyone-it-works">2. Verify before you tell anyone it works</a></li><li><a href="#3-pair-the-humans-device">3. Pair the human's device</a></li><li><a href="#4-hand-over-the-apps">4. Hand over the apps</a></li><li><a href="#sign-in-cards-and-what-a-bot-may-expect-from-one">Sign-in cards, and what a bot may expect from one</a></li><li><a href="#hard-rules">Hard rules</a></li><li><a href="#failure-playbook">Failure playbook</a></li><li><a href="#no-tailnet">No tailnet</a></li><li><a href="#definition-of-done">Definition of done</a></li><li><a href="#facts-you-can-rely-on">Facts you can rely on</a></li><li><a href="#copy-paste-prompt-for-the-human">Copy-paste prompt for the human</a></li><li><a href="#where-the-rest-lives">Where the rest lives</a></li></ul>
   </nav>
 </div>
 

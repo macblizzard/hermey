@@ -503,8 +503,8 @@ the same reasoning written next to it.</p>
 </tr>
 <tr>
 <td><code>POST /v1/pair/claim</code></td>
-<td>the phone redeems the code it was shown</td>
-<td>a live 6-digit code (single use, 600 s), 30 attempts/min/source</td>
+<td>the phone redeems the code it was shown (over <code>tailscale serve</code>, so it is <em>not</em> proxy-refused)</td>
+<td>a live 6-digit code (single use, 600 s), 30 attempts/min/source — and a code only exists if the host minted one (<code>pair/start</code> is direct-loopback-only), so a proxied claim cannot manufacture a pairing</td>
 </tr>
 <tr>
 <td><code>POST /v1/token</code></td>
