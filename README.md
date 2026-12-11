@@ -61,7 +61,7 @@ it finds the host's browser channel on its own, and without it a sign-in card ha
 
 **2. On your phone or Mac**: install the app ([iOS](docs/APPS.md#ios) · [macOS](docs/APPS.md#macos)),
 then enter the pairing code against this host's tailnet name — or scan the QR `hermeyd pair` drew. For AltStore/SideStore, add the source
-`https://github.com/macblizzard/hermey/releases/latest/download/altstore.json`.
+`https://macblizzard.github.io/hermey/altstore.json`.
 
 That is the whole setup. hermeyd listens on `127.0.0.1:8788` only, and `tailscale serve` gives it a
 real certificate reachable only from your tailnet. The engine it relays to must be started with
