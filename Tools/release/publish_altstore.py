@@ -234,7 +234,7 @@ def push_to_downloads_repo(slug: str, dmg: Path, version: str, build: str, repo:
                     tint=publish_dist.TINT_GITHUB,
                     icon_url=f"https://raw.githubusercontent.com/{repo}/main/icon-512.png",
                     header_url=f"https://raw.githubusercontent.com/{repo}/main/icon-512.png",
-                    source_url=f"https://github.com/{repo}/releases/latest/download/altstore.json",
+                    source_url=f"https://macblizzard.github.io/hermey/altstore.json",
                 ),
                 notes), indent=2) + "\n", encoding="utf-8")
         (work / "index.html").write_text(
@@ -408,7 +408,7 @@ def main() -> int:
                 tint=publish_dist.TINT_GITHUB,
                 icon_url=icon_url,
                 header_url=icon_url,
-                source_url=f"https://github.com/{args.repo}/releases/latest/download/altstore.json",
+                source_url=f"https://macblizzard.github.io/hermey/altstore.json",
             ),
             notes,
         )
@@ -486,7 +486,7 @@ def main() -> int:
         print(f"\n  mac      {published['versioned']}  ({published['bytes']} bytes)")
         print(f"  mac      {published['stable']}")
 
-    print(f"\n  source   https://github.com/{args.repo}/releases/latest/download/altstore.json")
+    print(f"\n  source   https://macblizzard.github.io/hermey/altstore.json")
     print(f"  ipa      {download}  ({len(data)} bytes)")
     ensure_hermeyd_tag(args.repo)
     return 0
