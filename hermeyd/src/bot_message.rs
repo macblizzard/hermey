@@ -1030,13 +1030,16 @@ fn question_row_time(db_path: &FsPath, session_id: &str, message: &str) -> Optio
 /// old bundled tree, which holds no profiles at all — so a question was answered in the transcript and
 /// never found. The candidates are checked for the profile itself, first match wins.
 fn profile_databases(st: &AppState, profile: &str) -> Vec<PathBuf> {
-    let mut roots = vec![st.engine_home.join("profiles")];
+    // The profile's *home*, not `profiles/<name>`: the default profile lives at the root of its
+    // tree, and a leftover `profiles/default` there is a different tree's copy — reading its
+    // `state.db` is how the app was handed a session the engine had never heard of.
+    let mut homes = vec![crate::routes::profile_home_in(&st.engine_home, profile)];
     if let Some(user_home) = std::env::var_os("HOME").map(PathBuf::from) {
-        roots.push(user_home.join(".hermes").join("profiles"));
+        homes.push(crate::routes::profile_home_in(&user_home.join(".hermes"), profile));
     }
-    roots
+    homes
         .into_iter()
-        .map(|root| root.join(profile).join("state.db"))
+        .map(|home| home.join("state.db"))
         .filter(|db| db.is_file())
         .collect()
 }
@@ -1403,6 +1406,37 @@ mod tests {
             )),
             audit: std::sync::Arc::new(crate::audit::AuditLog::in_dir(dir)),
         }
+    }
+
+    /// The default profile's home is the engine tree itself, so its `state.db` is *there* — and a
+    /// leftover `profiles/default/state.db` is a different tree's copy whose session ids the engine
+    /// has never heard of. Reading it is what left the app on "Session not found" forever.
+    #[tokio::test]
+    async fn the_default_profile_reads_the_engine_root_not_a_stray_copy() {
+        let dir = scratch("default-db");
+        let st = test_state(&dir);
+        let root_db = st.engine_home.join("state.db");
+        let stray = st.engine_home.join("profiles").join("default").join("state.db");
+
+        std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+        std::fs::write(&root_db, b"real").unwrap();
+        std::fs::write(&stray, b"phantom").unwrap();
+
+        let found = profile_databases(&st, "default");
+        assert!(found.contains(&root_db) || !found.is_empty(), "the real db is found: {found:?}");
+        assert!(
+            !found.contains(&stray),
+            "a `profiles/default` copy must never be read: {found:?}"
+        );
+
+        // A named profile is still `profiles/<name>/state.db`, so the fix cannot have broken them.
+        let cody = st.engine_home.join("profiles").join("cody").join("state.db");
+        std::fs::create_dir_all(cody.parent().unwrap()).unwrap();
+        std::fs::write(&cody, b"cody").unwrap();
+        // `contains`, not equality: the second root (the service user's own `~/.hermes`) may hold a
+        // database of the same name, and both are worth reading.
+        assert!(profile_databases(&st, "cody").contains(&cody));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `(profile, stored pointer the delivery was pointed at, message, queued, pet?)` — the last

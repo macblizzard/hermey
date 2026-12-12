@@ -80,7 +80,7 @@ fn profile_dir(st: &AppState, profile: &str) -> Result<PathBuf, Fail> {
     if !ok {
         return Err(bad(StatusCode::UNPROCESSABLE_ENTITY, "invalid bot name"));
     }
-    Ok(st.engine_home.join("profiles").join(profile))
+    Ok(crate::routes::profile_home(st, profile))
 }
 
 /// The allow-list's only door: a document name resolves to its runtime target and label, or to nothing.

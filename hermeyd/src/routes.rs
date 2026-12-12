@@ -539,6 +539,28 @@ pub async fn delete_revoked_device(
     }
 }
 
+/// The profile the engine keeps at the root of its tree rather than in `profiles/`.
+pub(crate) const DEFAULT_PROFILE: &str = "default";
+
+/// A profile's home directory inside a Hermes tree, resolved the way the engine itself resolves it.
+///
+/// The **default** profile's home *is* the tree root — the engine's own roster reports
+/// `path: <root>`, `is_default: true` for it — and every other profile lives in `<root>/profiles/<name>`.
+/// Joining `profiles/default` finds nothing, or worse a stray leftover: hermeyd then reads that copy's
+/// `state.db` and hands the app a session id the engine has never heard of, so every resume answers
+/// "Session not found" and the chat sits on retry. One function, so no site can reintroduce it.
+pub(crate) fn profile_home_in(root: &std::path::Path, profile: &str) -> std::path::PathBuf {
+    if profile == DEFAULT_PROFILE {
+        root.to_path_buf()
+    } else {
+        root.join("profiles").join(profile)
+    }
+}
+
+pub(crate) fn profile_home(st: &AppState, profile: &str) -> std::path::PathBuf {
+    profile_home_in(&st.engine_home, profile)
+}
+
 pub(crate) fn require_device(st: &AppState, headers: &HeaderMap) -> Result<String, (StatusCode, Json<Value>)> {
     let token = bearer(headers).ok_or_else(|| {
         (

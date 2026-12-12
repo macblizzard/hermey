@@ -220,6 +220,16 @@ pub async fn restore(
             skipped.push(json!({"profile": profile, "reason": "not a valid bot name"}));
             continue;
         }
+        if profile == crate::routes::DEFAULT_PROFILE {
+            // Never write `profiles/default`: the default profile's home is the engine tree itself,
+            // and a copy under `profiles/` is exactly the phantom copy that left the app resuming a
+            // session the engine never had. It comes back with a full host backup, not per bot.
+            skipped.push(json!({
+                "profile": profile,
+                "reason": "the default profile lives at the engine root and is not restored per bot",
+            }));
+            continue;
+        }
         let dir = root.join(&profile);
         let is_new = !dir.join("config.yaml").exists();
 
@@ -551,6 +561,14 @@ pub(crate) async fn import_backup(
         let wanted = entry.get("profile").and_then(|p| p.as_str()).unwrap_or("").trim().to_string();
         if !valid_profile(&wanted) {
             skipped.push(json!({"profile": wanted, "reason": "invalid profile name"}));
+            continue;
+        }
+        if wanted == crate::routes::DEFAULT_PROFILE {
+            // Same rule on import: a `profiles/default` written here is the phantom by another name.
+            skipped.push(json!({
+                "profile": wanted,
+                "reason": "the default profile lives at the engine root and cannot be imported as a bot",
+            }));
             continue;
         }
         let existing = root.join(&wanted).is_dir();

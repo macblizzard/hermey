@@ -34,10 +34,18 @@ from the repository's history and the published release pages.
   with it; a ping every 20 seconds while it is awake keeps a live login from seeing that gap, and
   `consume` waits up to eight seconds for a registration before giving up without spending the card.
 
+- **The default bot's chat opens again.** `hermeyd` looked for every profile's database at
+  `profiles/<name>/state.db`, but the default profile's home *is* the engine tree, so its database was
+  never where the host looked. A leftover `profiles/default` left it worse than absent: the host read
+  that copy's database and handed the app a session id the engine had never heard of, so every resume
+  answered "Session not found" and the chat sat on retry. The default profile now resolves to the
+  engine root, a stray `profiles/default` is never read, and a bot restore or import can no longer
+  recreate one.
+
 ### Changed (hermeyd)
 
-- `hermeyd` **0.8.29**: the host-side fill, the `/fill` route, the truthful fill count, and the browser
-  port published on `/v1/health`.
+- `hermeyd` **0.8.30**: the default profile resolves to the engine root for its database, its documents
+  and its restore path.
 
 ## [0.1.706] — 2026-12-06
 
