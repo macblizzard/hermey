@@ -184,9 +184,12 @@ class TheScrollDoesNotFollowAWidth(unittest.TestCase):
         holds(self, "if followsGrowth, lastVerdict != false {", PROBE)
 
     def test_one_follow_is_in_flight(self) -> None:
-        # Four retrying jumps per frame of a resize is the "jumps up or down" in the report.
-        holds(self, "guard !followInFlight else { return }", PROBE)
-        holds(self, "scrollToBottom(attempts: 4) { [weak self] in self?.followInFlight = false }", PROBE)
+        # A second follow while one is in flight is the "jumps up or down" in the report.
+        # `TranscriptTailFollow` owns that gate now: growth during a follow is swallowed, and
+        # landing is reported back to it rather than clearing a flag here.
+        holds(self, "guard tailFollow.grew(to: height) else { return }", PROBE)
+        holds(self, "scrollToBottom(attempts: 1) { [weak self] in", PROBE)
+        holds(self, "self.tailFollow.followed(at: landed)", PROBE)
 
     def test_a_pane_toggle_asks_the_transcript_for_nothing(self) -> None:
         for name in ("func toggleSidebar() {", "func toggleBotPanel() {"):
