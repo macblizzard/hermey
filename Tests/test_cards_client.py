@@ -291,7 +291,7 @@ class ThemeAndViewTests(unittest.TestCase):
         self.assertIn("radiusControl: CGFloat = 10", THEME)
 
     def test_the_view_takes_its_theme_by_injection(self) -> None:
-        self.assertIn("theme: CardTheme = .hermey", VIEW)
+        self.assertIn("theme: CardTheme = .house", VIEW)
         self.assertIn("private let theme: CardTheme", VIEW)
 
     def test_each_kind_has_its_own_layout(self) -> None:
