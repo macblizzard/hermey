@@ -233,6 +233,11 @@ private struct ChatSettingsPane: View {
                     }
                 }
                 .hermeyFocusQuiet()
+                // Says **moves**, because nothing is deleted — the same shared sentence the
+                // phone draws under its row.
+                Text(BotChatCeiling.explanation)
+                    .font(TypeScale.font(TypeScale.caption))
+                    .foregroundStyle(Tokens.textMuted)
             } header: {
                 Text("Long conversations")
             }
@@ -404,6 +409,11 @@ private struct ConnectionSettingsPane: View {
                     Spacer(minLength: 8)
                     Text(latencyText)
                         .font(Tokens.mono)
+                        .foregroundStyle(Tokens.textMuted)
+                }
+                if let pairingStorageDescription = store.pairingStorageDescription {
+                    Text(pairingStorageDescription)
+                        .font(TypeScale.font(TypeScale.caption))
                         .foregroundStyle(Tokens.textMuted)
                 }
             } header: {
