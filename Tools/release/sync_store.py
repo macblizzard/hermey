@@ -137,9 +137,11 @@ def ipa_metadata(ipa: bytes) -> tuple[str, str, str]:
 # --------------------------------------------------------------------------- the manifest itself
 
 
-def desired_manifest(current: dict | None, repo: str, ipa: dict, ipa_bytes: bytes,
+def desired_manifest(current: dict | None, repo: str, tag: str, ipa: dict, ipa_bytes: bytes,
                      version: str, build: str, bundle: str, notes: str) -> dict:
-    base = f"https://github.com/{repo}/releases/latest/download"
+    # Tag-specific, never releases/latest: GitHub's latest can be a hermeyd release, which
+    # carries no app assets, so a latest-based icon or download URL 404s the moment one ships.
+    base = f"https://github.com/{repo}/releases/download/{tag}"
     digest = hashlib.sha256(ipa_bytes).hexdigest()
     previous = ((current or {}).get("apps") or [{}])[0].get("versions") or [{}]
     previous = previous[0] if previous else {}
@@ -188,9 +190,12 @@ def desired_manifest(current: dict | None, repo: str, ipa: dict, ipa_bytes: byte
 
     # The manifest advertises where its own next version will be found. `main` no longer tracks the
     # manifest (it is generated, and it names the mirror host), so a raw URL there 404s and a
-    # sideloading app that follows `sourceURL` silently stops updating. Forced here rather than
-    # inherited from whatever the current copy said.
-    manifest["sourceURL"] = f"https://github.com/{repo}/releases/latest/download/altstore.json"
+    # sideloading app that follows `sourceURL` silently stops updating. The Pages copy is the one
+    # address that always serves the current manifest: a releases/latest URL resolves against
+    # whatever release GitHub marked latest, which can be a hermeyd release with no altstore.json.
+    # Forced here rather than inherited from whatever the current copy said.
+    owner, name = repo.split("/")
+    manifest["sourceURL"] = f"https://{owner}.github.io/{name}/altstore.json"
 
     # Newest first, and the entry we just built must be the only one carrying this build.
     versions = [entry] + [v for v in app.get("versions", []) if v.get("buildVersion") != build]
@@ -244,7 +249,7 @@ def url_ok(url: str, attempts: int = 4) -> bool:
 def ensure_icon(github: "GitHub", repo: str, release: dict) -> None:
     """A release without its icon is a source that renders as a broken tile.
 
-    The manifest points every icon at `releases/latest/download/icon-512.png`; if the release does not
+    The manifest points every icon at the release's own `releases/download/<tag>/icon-512.png`; if the release does not
     carry that file the whole source is quietly wrong, which is exactly how a hand-cut release broke
     the feed once. Ship the one the repo already tracks, and let the nightly run heal it.
     """
@@ -397,14 +402,15 @@ def main() -> int:
     if not args.check:
         ensure_icon(github, args.repo, release)
     current, current_asset = served_manifest(github, release)
-    wanted = desired_manifest(current, args.repo, ipa_asset, ipa, version, build, bundle, args.notes)
+    wanted = desired_manifest(current, args.repo, release["tag_name"], ipa_asset, ipa, version, build, bundle, args.notes)
 
     print(f"release   {release['tag_name']}  ipa {ipa_asset['name']}  {version} ({build})  {len(ipa)} bytes")
     served_entry = ((current or {}).get("apps") or [{}])[0].get("versions") or [{}]
     served_entry = served_entry[0] if served_entry else {}
     wanted_entry = wanted["apps"][0]["versions"][0]
     manifest_drift = any(str(served_entry.get(k)) != str(wanted_entry.get(k)) for k in
-                         ("version", "buildVersion", "downloadURL", "size", "sha256"))
+                         ("version", "buildVersion", "downloadURL", "size", "sha256")) \
+        or (current or {}).get("sourceURL") != wanted.get("sourceURL")
     broken = [(label, url) for label, url in manifest_urls(current) if not url_ok(url)]
     for label, url in broken:
         print(f"broken    {label} {url}")
@@ -413,6 +419,8 @@ def main() -> int:
     else:
         differ = [k for k in ("version", "buildVersion", "downloadURL", "size", "sha256")
                   if str(served_entry.get(k)) != str(wanted_entry.get(k))]
+        if (current or {}).get("sourceURL") != wanted.get("sourceURL"):
+            differ.append("sourceURL")
         if differ:
             print(f"manifest  DRIFT — {', '.join(differ)} differ "
                   f"(served {served_entry.get('version')} ({served_entry.get('buildVersion')}), "
@@ -481,7 +489,7 @@ def main() -> int:
         if not url_ok(url):
             print(f"still broken after repair  {label} {url}")
             failures.append(label)
-    for label, url in (("release", f"https://github.com/{args.repo}/releases/latest/download/altstore.json"),
+    for label, url in (("release", f"https://github.com/{args.repo}/releases/download/{release['tag_name']}/altstore.json"),
                        ("pages", f"https://{args.repo.split('/')[0]}.github.io/{args.repo.split('/')[1]}/altstore.json")):
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
@@ -501,14 +509,14 @@ def main() -> int:
     if failures and (manifest_drift or page_drift or readme_drift):
         import time
         time.sleep(10)
-        return main_verify_only(args.repo, version, build)
+        return main_verify_only(args.repo, version, build, release["tag_name"])
     return 1 if failures else 0
 
 
-def main_verify_only(repo: str, version: str, build: str) -> int:
+def main_verify_only(repo: str, version: str, build: str, tag: str) -> int:
     owner, name = repo.split("/")
     bad = []
-    for label, url in (("release", f"https://github.com/{repo}/releases/latest/download/altstore.json"),
+    for label, url in (("release", f"https://github.com/{repo}/releases/download/{tag}/altstore.json"),
                        ("pages", f"https://{owner}.github.io/{name}/altstore.json")):
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
