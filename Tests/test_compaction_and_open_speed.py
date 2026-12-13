@@ -51,7 +51,7 @@ class CompactionIsTheHostsJob(unittest.TestCase):
         # And the rest of both screens is still there.
         self.assertIn("Devices", phone)
         self.assertIn("Show reasoning", phone)
-        self.assertIn("BotsSettingsTab", mac)
+        self.assertIn("BotsSettingsPane", mac)
         self.assertIn("Show reasoning", mac)
 
     def test_the_doc_describes_the_host_as_the_compactor(self) -> None:
