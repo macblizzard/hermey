@@ -156,7 +156,7 @@ class LoaderTests(unittest.TestCase):
         # optimistic tick must not lose the draft email it was drawn from.
         self.assertIn("public func choose(_ action: Card.Action,", LOADER)
         self.assertIn("message: String) -> State", LOADER)
-        self.assertIn("email: card.email)", LOADER)
+        self.assertIn("email: card.email,", LOADER)
 
     def test_the_loader_cases_are_pinned_in_swift(self) -> None:
         for name in (
