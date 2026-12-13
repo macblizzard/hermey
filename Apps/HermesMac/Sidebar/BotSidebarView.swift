@@ -795,11 +795,13 @@ struct BotSidebarView: View {
         var actions: [AddMenuItem] = []
         let menu = NSMenu()
 
-        func add(_ title: String, _ symbol: String, enabled: Bool = true, _ run: @escaping () -> Void) {
+        func add(_ title: String, _ symbol: String, enabled: Bool = true,
+                 state: NSControl.StateValue = .off, _ run: @escaping () -> Void) {
             let item = NSMenuItem(title: title, action: #selector(AddMenuItem.fire), keyEquivalent: "")
             let target = AddMenuItem(run)
             item.target = target
             item.isEnabled = enabled
+            item.state = state
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             actions.append(target)
             menu.addItem(item)
@@ -812,13 +814,11 @@ struct BotSidebarView: View {
         // Groups are the owner's, stored on the host: made here and from the phone alike.
         add("New category…", "folder.badge.plus") { BotMenuRouter.shared.requestNewCategory() }
         menu.addItem(.separator())
-        // Same control as the phone's list filter: a switch, not a second list.
-        let hidden = NSMenuItem(title: "Show hidden bots", action: #selector(AddMenuItem.fire), keyEquivalent: "")
-        let hiddenTarget = AddMenuItem { showsHiddenBots.toggle() }
-        hidden.target = hiddenTarget
-        hidden.state = showsHiddenBots ? .on : .off
-        actions.append(hiddenTarget)
-        menu.addItem(hidden)
+        // Same control as the phone's list filter: a switch, not a second list. Built through
+        // `add` like every other row, so it carries an image too.
+        add("Show hidden bots", "eye", state: showsHiddenBots ? .on : .off) {
+            showsHiddenBots.toggle()
+        }
         menu.addItem(.separator())
         // One act for the whole list: opening nine chats to clear nine dots is not reading.
         add("Mark all as read", "checkmark.circle", enabled: store.model.hasAnyUnread) {
