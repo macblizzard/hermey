@@ -51,7 +51,7 @@ class ItSpeaksTheRouteTheBridgeServes(unittest.TestCase):
         kit = read(KIT)
         self.assertIn('"v1/workspace/\\(profile)"', kit)
         self.assertIn('"v1/workspace/\\(profile)/file"', kit)
-        self.assertIn("queryItems = [URLQueryItem(name: \"path\"", kit)
+        self.assertIn('URLQueryItem(name: "path", value: file.path)', kit)
 
     def test_the_host_serves_exactly_those(self) -> None:
         # Retargeted from `hermes_bridge/workspace.py` (deleted with the Python bridge).
